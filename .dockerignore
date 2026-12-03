@@ -1,0 +1,8 @@
+**/bin
+**/obj
+**/node_modules
+.git
+.env
+.nuget
+**/.nuget
+scripts/.demo-credentials.json

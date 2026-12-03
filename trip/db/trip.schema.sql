@@ -1,0 +1,25 @@
+CREATE TABLE trips (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    route_id BIGINT NOT NULL,
+    bus_id BIGINT NOT NULL,
+    departure_time TIMESTAMPTZ NOT NULL,
+    arrival_time TIMESTAMPTZ NOT NULL,
+    base_price NUMERIC(12,2) NOT NULL CHECK (base_price >= 0),
+    status VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED',
+    CONSTRAINT trips_time_check CHECK (arrival_time > departure_time),
+    CONSTRAINT trips_status_check CHECK (status IN ('SCHEDULED', 'CANCELLED', 'COMPLETED'))
+);
+
+CREATE TABLE trip_seats (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    trip_id BIGINT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    seat_code VARCHAR(20) NOT NULL,
+    price NUMERIC(12,2) NOT NULL CHECK (price >= 0),
+    status VARCHAR(20) NOT NULL DEFAULT 'AVAILABLE',
+    CONSTRAINT trip_seats_status_check CHECK (status IN ('AVAILABLE', 'HELD', 'BOOKED')),
+    CONSTRAINT trip_seats_trip_code_unique UNIQUE (trip_id, seat_code)
+);
+
+CREATE INDEX trips_route_departure_idx ON trips (route_id, departure_time);
+CREATE INDEX trips_bus_departure_idx ON trips (bus_id, departure_time);
+CREATE INDEX trip_seats_trip_status_idx ON trip_seats (trip_id, status);

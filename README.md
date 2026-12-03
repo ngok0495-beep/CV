@@ -1,0 +1,70 @@
+# Bus booking microservices
+
+Toàn bộ 7 API dùng ASP.NET Core 9 và C#. Mỗi service có Dockerfile, database PostgreSQL và file SQL riêng, trừ Auth dùng ASP.NET Core Identity để tự tạo bảng trên database mới. Các API CRUD dùng thư viện C# chung trong `shared/Bus.Api`.
+
+Mở `BusBooking.sln` để làm việc với toàn bộ project trong .NET SDK.
+
+Kiểm tra biên dịch bằng `dotnet build BusBooking.sln`. Các service dùng NuGet packages Npgsql, MailKit và ASP.NET Core Identity.
+
+Nếu máy không truy cập được NuGet nhưng đã có gói trong cache cục bộ, chạy trong PowerShell:
+
+```powershell
+$env:NUGET_PACKAGES = Join-Path $env:USERPROFILE '.nuget\packages'
+dotnet restore BusBooking.sln --source $env:NUGET_PACKAGES
+dotnet build BusBooking.sln --no-restore
+```
+
+```text
+CV/
+├── auth/          # ASP.NET Core Identity: đăng ký, đăng nhập, JWT
+├── user/          # hồ sơ người dùng
+├── catalog/       # nhà xe, bến xe, tuyến, xe, sơ đồ ghế
+├── trip/          # chuyến và ghế chuyến
+├── booking/       # đặt vé
+├── payment/       # thanh toán và hoàn tiền
+├── notification/  # email và SMS
+├── shared/Bus.Api/ # mã CRUD, kiểm tra API key, health
+└── docker-compose.yml
+```
+
+## Chạy
+
+1. Sao chép `.env.example` thành `.env` và thay mật khẩu, API key, JWT secret.
+2. Mở Docker Desktop.
+3. Chạy `docker compose up --build -d`, rồi kiểm tra bằng `docker compose ps`.
+
+| Service | API | PostgreSQL | Endpoint chính |
+| --- | ---: | ---: | --- |
+| Auth | 3001 | 5433 | `/auth/register`, `/auth/login`, `/auth/me` |
+| Catalog | 3002 | 5434 | `/operators`, `/stations`, `/routes`, `/buses`, `/seat_templates` |
+| Trip | 3003 | 5435 | `/trips`, `/trip_seats` |
+| Booking | 3004 | 5436 | `/bookings`, `/booking_items` |
+| Payment | 3005 | 5437 | `/payments`, `/refunds` |
+| Notification | 3006 | 5438 | `/notifications` |
+| User | 3007 | 5439 | `/users`, `/users/:id` |
+
+Mỗi API có `GET /health`. Endpoint bảng hỗ trợ `GET /<table>` và `GET /<table>/:id`; Catalog, Trip, Booking, Payment hỗ trợ thêm `POST /<table>` và `PATCH /<table>/:id`. `POST` tạo tài nguyên trả `201 Created` cùng header `Location` trỏ đến tài nguyên mới.
+
+`POST /auth/login` trả JWT trong JSON, không tạo cookie. Gửi token bằng header `Authorization: Bearer <token>`. Token dùng cho `GET /auth/me`, các endpoint đọc Catalog/Trip và `GET /users/{id}` của chính người dùng. Token có role `ADMIN` được đọc `GET /users` và hồ sơ người dùng khác. Các endpoint ghi và lời gọi giữa service tiếp tục dùng header `x-api-key` bằng `INTERNAL_API_KEY`; chúng không nhận token người dùng thay cho API key.
+
+Auth sở hữu tài khoản, mật khẩu và JWT; User sở hữu hồ sơ. `POST /auth/register` ghi tài khoản và sự kiện `account.registered` trong cùng giao dịch, rồi thử tạo hồ sơ User ngay. Nếu User tạm thời không sẵn sàng, Auth trả `202` và outbox tiếp tục gửi lại; đăng nhập chỉ cấp JWT sau khi hồ sơ đã tồn tại. `JWT_SECRET` cần dài ít nhất 32 byte. Các API giới hạn JSON body ở 64 KB; xung đột khóa duy nhất trả `409 Conflict`.
+
+Notification nhận `POST /notifications` để tạo và gửi email hoặc SMS qua nhà cung cấp được cấu hình bằng biến môi trường. `POST /send` tiếp tục hoạt động cho client cũ. Khi chưa cấu hình nhà cung cấp, API trả `503`.
+
+## Dữ liệu cũ
+
+Volume `user_data` từ bản Node.js cũ không tự chuyển sang `auth_data` và `user_profile_data`. Cần migration trước khi sử dụng dữ liệu cũ; mật khẩu bcrypt cũ không dùng trực tiếp với bộ xác thực mặc định của Identity. Không xóa volume chứa dữ liệu thật. Các file SQL của các service khác chỉ chạy khi tạo volume lần đầu.
+
+## Đồng bộ bằng outbox
+
+Mỗi service có `outbox_events` và `inbox_events` trong database của mình. Lệnh tạo/sửa bản ghi cần đồng bộ và ghi outbox dùng cùng giao dịch. Worker gửi event tới `POST /internal/events`; inbox nhận diện event trùng bằng UUID và cập nhật bảng `service_refs` tại database đích. Nếu service đích tạm thời ngừng, worker thử lại. Khi nâng cấp database đã có dữ liệu, service tạo event bổ sung cho các route, bus, trip, booking, payment và user profile chưa có event. API nội bộ `GET /internal/refs/{source}/{resource}/{id}` cho phép kiểm tra bản sao tham chiếu bằng `x-api-key`.
+
+Luồng hiện tại: Auth → User → Booking; Catalog → Trip → Booking → Payment; Payment → Booking và Notification. Trip kiểm tra route/bus đã đồng bộ, Booking kiểm tra user/trip, Payment kiểm tra booking. Khi event chưa tới, API trả `409` để client thử lại sau. Các database vẫn độc lập; dữ liệu liên service nhất quán sau khi event được xử lý, không dùng khóa ngoại xuyên database.
+
+Để nạp dữ liệu mẫu qua API sau khi `docker compose up --build -d`, chạy trong PowerShell:
+
+```powershell
+.\scripts\seed-demo.ps1 -ApiKey local_dev_key
+```
+
+Script tạo Catalog, Trip, tài khoản mẫu, Booking và Payment `PENDING`; nó chờ event đồng bộ trước các bước phụ thuộc. Nếu không truyền mật khẩu qua `DEMO_USER_PASSWORD`, script tạo mật khẩu ngẫu nhiên và lưu trong `scripts/.demo-credentials.json` (đã được `.gitignore`). Không dùng trạng thái payment do client cập nhật làm bằng chứng thanh toán thật. Luồng giữ ghế, hết hạn booking và xác nhận thanh toán thật chưa được triển khai.
