@@ -1,5 +1,9 @@
 # Bus booking microservices
 
+## Giao diện đăng nhập
+
+Sau khi chạy Docker Compose, mở `http://localhost:3001/` để đăng nhập. Giao diện gọi `POST /auth/login`, xác thực phiên bằng Bearer token với `GET /auth/me`, rồi chuyển đến `/home.html`. Trang chính lấy danh sách thành phố từ `GET /api/locations` và tìm chuyến từ `GET /api/trips/search`; Auth service tổng hợp dữ liệu Catalog và Trip bằng API key nội bộ, không gửi key này cho trình duyệt. Tìm kiếm hỗ trợ chiều đi, chiều về, ngày và số hành khách; chỉ hiển thị chuyến đã lên lịch còn đủ ghế. Dữ liệu mẫu trong `scripts/seed-demo.ps1` tạo chuyến sau 7 ngày. Nút **Đăng xuất** xóa token khỏi `sessionStorage` của tab hiện tại. JWT không có cơ chế thu hồi phía máy chủ, nên token đã cấp vẫn có hiệu lực đến khi hết hạn (một giờ).
+
 Toàn bộ 7 API dùng ASP.NET Core 9 và C#. Mỗi service có Dockerfile, database PostgreSQL và file SQL riêng, trừ Auth dùng ASP.NET Core Identity để tự tạo bảng trên database mới. Các API CRUD dùng thư viện C# chung trong `shared/Bus.Api`.
 
 Mở `BusBooking.sln` để làm việc với toàn bộ project trong .NET SDK.

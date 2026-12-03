@@ -5,6 +5,7 @@ COPY auth/Auth.csproj auth/
 RUN dotnet restore auth/Auth.csproj
 COPY shared/Bus.Api/ shared/Bus.Api/
 COPY auth/src/ auth/src/
+COPY auth/wwwroot/ auth/wwwroot/
 RUN dotnet publish auth/Auth.csproj -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:9.0

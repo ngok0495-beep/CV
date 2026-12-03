@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102b3d">
+  <title>Đăng nhập | BusBooking</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <section class="brand-panel" aria-label="BusBooking">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">B</span><span>BusBooking</span></div>
+      <div class="brand-copy">
+        <span class="eyebrow">Chào mừng trở lại</span>
+        <h1>Hành trình bắt đầu từ đây.</h1>
+        <p>Đăng nhập để tiếp tục sử dụng tài khoản đặt vé của bạn.</p>
+      </div>
+      <div class="route-art" aria-hidden="true">
+        <span class="route-line"></span><span class="route-stop route-stop-one"></span><span class="route-stop route-stop-two"></span><span class="route-stop route-stop-three"></span>
+        <span class="route-label route-label-one">Khởi hành</span><span class="route-label route-label-two">Điểm đến</span>
+      </div>
+      <p class="brand-footer">Một tài khoản cho mọi chuyến đi.</p>
+    </section>
+
+    <section class="content-panel">
+      <div class="card">
+        <div class="mobile-brand"><span class="brand-mark" aria-hidden="true">B</span><span>BusBooking</span></div>
+        <div id="loading-view" class="loading-view" role="status">Đang kiểm tra phiên đăng nhập…</div>
+
+        <section id="login-view" hidden aria-labelledby="login-heading">
+          <span class="section-kicker">TÀI KHOẢN</span>
+          <h2 id="login-heading">Đăng nhập</h2>
+          <p class="intro">Nhập email và mật khẩu của bạn để tiếp tục.</p>
+          <form id="login-form" novalidate>
+            <div class="field">
+              <label for="email">Email</label>
+              <input id="email" name="email" type="email" autocomplete="username" inputmode="email" placeholder="ten@example.com" maxlength="320" required>
+            </div>
+            <div class="field">
+              <div class="field-heading"><label for="password">Mật khẩu</label><button id="toggle-password" class="text-button" type="button" aria-label="Hiện mật khẩu">Hiện</button></div>
+              <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required>
+            </div>
+            <p id="login-message" class="message" role="alert" hidden></p>
+            <button id="login-button" class="primary-button" type="submit">Đăng nhập <span aria-hidden="true">→</span></button>
+          </form>
+          <p class="help-text">Bạn chưa có tài khoản? Liên hệ đơn vị cung cấp dịch vụ để được hỗ trợ.</p>
+        </section>
+
+        <section id="account-view" hidden aria-labelledby="account-heading">
+          <span class="section-kicker">TÀI KHOẢN CỦA BẠN</span>
+          <div class="success-mark" aria-hidden="true">✓</div>
+          <h2 id="account-heading">Đăng nhập thành công</h2>
+          <p class="intro">Bạn đang sử dụng tài khoản BusBooking.</p>
+          <dl class="account-details"><div><dt>Email</dt><dd id="account-email"></dd></div><div><dt>Vai trò</dt><dd id="account-role"></dd></div></dl>
+          <p id="account-message" class="message" role="alert" hidden></p>
+          <button id="logout-button" class="secondary-button" type="button">Đăng xuất <span aria-hidden="true">↗</span></button>
+        </section>
+      </div>
+      <p class="content-footer">BusBooking · Đặt vé thuận tiện</p>
+    </section>
+  </main>
+</body>
+</html>

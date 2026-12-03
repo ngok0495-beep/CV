@@ -22,6 +22,16 @@ builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString));
 OutboxInfrastructure.AddServices(builder.Services, "auth", connectionString);
 builder.Services.AddHttpClient("user", client => { client.BaseAddress = new Uri(userServiceUrl); client.Timeout = TimeSpan.FromSeconds(5); });
+foreach (var service in new[] { "catalog", "trip" })
+{
+    var url = Environment.GetEnvironmentVariable($"{service.ToUpperInvariant()}_SERVICE_URL") ?? throw new InvalidOperationException($"{service.ToUpperInvariant()}_SERVICE_URL is required");
+    builder.Services.AddHttpClient(service, client =>
+    {
+        client.BaseAddress = new Uri(url);
+        client.Timeout = TimeSpan.FromSeconds(10);
+        client.DefaultRequestHeaders.Add("x-api-key", apiKey);
+    });
+}
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
 {
     options.User.RequireUniqueEmail = true;
@@ -62,6 +72,14 @@ using (var scope = app.Services.CreateScope())
     catch (Exception error) { throw new InvalidOperationException("Identity tables are missing. Migrate the existing user database before starting this service.", error); }
 }
 await OutboxInfrastructure.InitializeAsync(app);
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    await next();
+});
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

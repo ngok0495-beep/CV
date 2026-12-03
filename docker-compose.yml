@@ -122,6 +122,8 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       USER_SERVICE_URL: http://user-api:3000
+      CATALOG_SERVICE_URL: http://catalog-api:3000
+      TRIP_SERVICE_URL: http://trip-api:3000
       OUTBOX_TARGETS: http://user-api:3000/internal/events
     ports: ["3001:3000"]
     depends_on:

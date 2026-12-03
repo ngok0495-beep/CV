@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101216">
+  <title>Đặt vé xe | BusBooking</title>
+  <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/results.css">
+  <script src="/home.js" defer></script>
+</head>
+<body>
+  <div id="app" hidden>
+    <header class="site-header">
+      <a class="logo" href="/home.html" aria-label="BusBooking - Trang chủ"><span class="logo-mark">b<span>.</span></span><span class="logo-name">busbooking</span></a>
+      <nav class="desktop-nav" aria-label="Điều hướng chính">
+        <a class="active" href="/home.html">Đặt vé xe</a>
+        <a href="#popular">Tuyến phổ biến</a>
+        <a href="#why-us">Vì sao chọn chúng tôi</a>
+      </nav>
+      <div class="header-actions"><span class="header-greeting" id="user-greeting"></span><button id="logout-button" class="outline-button" type="button">Đăng xuất</button></div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="hero-art" aria-hidden="true">
+          <div class="sun"></div><div class="mountain mountain-back"></div><div class="mountain mountain-front"></div><div class="road"></div>
+        </div>
+        <div class="hero-content"><span class="hero-kicker">ĐI MUÔN NƠI, DỄ DÀNG HƠN</span><h1 id="hero-heading">Hành trình mới<br><em>đang chờ bạn.</em></h1><p>Tìm chuyến xe phù hợp, chọn giờ khởi hành và sẵn sàng lên đường.</p></div>
+      </section>
+
+      <div class="booking-wrap">
+        <section class="booking-card" aria-labelledby="booking-heading">
+          <div class="booking-tabs"><span class="booking-tab active"><span aria-hidden="true">▰</span> Vé xe khách</span><span class="tab-note">Tìm chuyến đi của bạn</span></div>
+          <form id="search-form" novalidate>
+            <div class="form-heading"><div><span class="eyebrow">BẮT ĐẦU HÀNH TRÌNH</span><h2 id="booking-heading">Bạn muốn đi đâu?</h2></div><div class="trip-switch" role="group" aria-label="Loại chuyến"><button type="button" class="selected" data-trip-type="one-way" aria-pressed="true">Một chiều</button><button type="button" data-trip-type="round-trip" aria-pressed="false">Khứ hồi</button></div></div>
+            <div class="field-grid">
+              <div class="route-fields">
+                <label class="search-field" for="origin"><span class="field-icon dot-icon" aria-hidden="true"></span><span><small>Điểm đi</small><input id="origin" name="origin" type="text" placeholder="Bạn xuất phát từ đâu?" autocomplete="off" list="stations" required></span></label>
+                <button id="swap-button" class="swap-button" type="button" aria-label="Đổi điểm đi và điểm đến">⇄</button>
+                <label class="search-field" for="destination"><span class="field-icon pin-icon" aria-hidden="true">⌖</span><span><small>Điểm đến</small><input id="destination" name="destination" type="text" placeholder="Bạn muốn đến đâu?" autocomplete="off" list="stations" required></span></label>
+                <datalist id="stations"></datalist>
+              </div>
+              <div class="date-fields"><label class="search-field" for="departure"><span class="date-icon" aria-hidden="true">▦</span><span><small>Ngày đi</small><input id="departure" name="departure" type="date" required></span></label><label id="return-field" class="search-field return-field disabled" for="return-date"><span class="date-icon" aria-hidden="true">▦</span><span><small>Ngày về</small><input id="return-date" name="return-date" type="date" disabled></span></label></div>
+            </div>
+            <div class="form-bottom"><label class="passengers" for="passenger-count"><span aria-hidden="true">♙</span><span>Hành khách</span><select id="passenger-count" name="passengers"><option value="1">1 người</option><option value="2">2 người</option><option value="3">3 người</option><option value="4">4 người</option></select></label><button class="search-button" type="submit">Tìm chuyến xe <span aria-hidden="true">→</span></button></div>
+            <p id="search-message" class="search-message" role="status" hidden></p>
+          </form>
+          <div id="search-results" class="search-results" hidden aria-live="polite"></div>
+        </section>
+      </div>
+
+      <section class="content-section" id="popular" aria-labelledby="popular-heading"><div class="section-title"><div><span class="eyebrow">GỢI Ý CHO BẠN</span><h2 id="popular-heading">Khám phá các tuyến phổ biến</h2></div><p>Chọn một tuyến để điền nhanh thông tin tìm kiếm.</p></div><div class="route-cards"><button class="route-card" type="button" data-origin="Hà Nội" data-destination="Hải Phòng"><span class="route-illustration route-blue" aria-hidden="true">☀</span><span class="route-info"><strong>Hà Nội <span>→</span> Hải Phòng</strong><small>Chuyến đi về miền biển</small></span><span class="card-arrow" aria-hidden="true">↗</span></button><button class="route-card" type="button" data-origin="TP. Hồ Chí Minh" data-destination="Đà Lạt"><span class="route-illustration route-orange" aria-hidden="true">✦</span><span class="route-info"><strong>TP. Hồ Chí Minh <span>→</span> Đà Lạt</strong><small>Lên phố núi mộng mơ</small></span><span class="card-arrow" aria-hidden="true">↗</span></button><button class="route-card" type="button" data-origin="Đà Nẵng" data-destination="Huế"><span class="route-illustration route-green" aria-hidden="true">◆</span><span class="route-info"><strong>Đà Nẵng <span>→</span> Huế</strong><small>Qua đèo, đến cố đô</small></span><span class="card-arrow" aria-hidden="true">↗</span></button></div></section>
+      <section class="benefits content-section" id="why-us" aria-labelledby="benefits-heading"><div><span class="eyebrow">ĐỒNG HÀNH CÙNG BẠN</span><h2 id="benefits-heading">Một nơi cho mọi chuyến đi</h2></div><div class="benefit-list"><div><span class="benefit-icon">⌕</span><strong>Tìm chuyến nhanh</strong><p>Điền điểm đi, điểm đến và ngày khởi hành trong vài bước.</p></div><div><span class="benefit-icon">◷</span><strong>Chủ động thời gian</strong><p>Lên kế hoạch hành trình theo lịch trình của bạn.</p></div><div><span class="benefit-icon">◇</span><strong>Dễ theo dõi</strong><p>Thông tin chuyến đi được trình bày rõ ràng, dễ xem.</p></div></div></section>
+    </main>
+    <footer>© <span id="year"></span> BusBooking · Hành trình của bạn, lựa chọn của bạn.</footer>
+  </div>
+  <div id="loading" class="page-loading" role="status">Đang kiểm tra phiên đăng nhập…</div>
+</body>
+</html>
