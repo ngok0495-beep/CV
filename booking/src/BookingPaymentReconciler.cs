@@ -10,7 +10,7 @@ public sealed class BookingPaymentInbox : IOutboxBusinessHandler
 {
     public async Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message)
     {
-        if (message.Source != "payment" || message.Type != "payments.upserted") return;
+        if (message.Source != "payment" || message.Type is not ("payment.succeeded" or "payment.failed" or "payment.refunded")) return;
         var payload = message.Payload;
         var status = payload.GetProperty("status").GetString()!;
         if (status is not ("SUCCEEDED" or "FAILED" or "REFUNDED")) return;

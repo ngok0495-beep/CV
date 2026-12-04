@@ -188,7 +188,8 @@ public static class PaymentEndpoints
             update.Parameters.AddWithValue("status", evt.Status);
             update.Parameters.AddWithValue("reference", evt.TransactionRef);
             var rows = await ApiHost.ReadRows(update);
-            await OutboxInfrastructure.EnqueueAsync(connection, transaction, "payment", "payments.upserted", evt.PaymentId, rows[0]);
+            await OutboxInfrastructure.EnqueueAsync(connection, transaction, "payment",
+                evt.Status == "SUCCEEDED" ? "payment.succeeded" : "payment.failed", evt.PaymentId, rows[0]);
         }
         await transaction.CommitAsync();
         return Results.Ok(new { accepted = true, booking_id = bookingId.ToString(CultureInfo.InvariantCulture) });
@@ -226,7 +227,7 @@ public static class PaymentEndpoints
             await using var update = new NpgsqlCommand("UPDATE payments SET status='REFUNDED' WHERE id=@id RETURNING id,booking_id,actor_id,amount,currency,status,transaction_ref,paid_at", connection, transaction);
             update.Parameters.AddWithValue("id", input.PaymentId);
             var rows = await ApiHost.ReadRows(update);
-            await OutboxInfrastructure.EnqueueAsync(connection, transaction, "payment", "payments.upserted", input.PaymentId, rows[0]);
+            await OutboxInfrastructure.EnqueueAsync(connection, transaction, "payment", "payment.refunded", input.PaymentId, rows[0]);
         }
         await transaction.CommitAsync();
         return Results.Ok(new { status = "REFUNDED" });
