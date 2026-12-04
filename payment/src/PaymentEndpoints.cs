@@ -1,0 +1,260 @@
+using System.Globalization;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Bus.Api;
+using Npgsql;
+
+public static class PaymentEndpoints
+{
+    public sealed record CheckoutRequest(
+        [property: JsonPropertyName("booking_id")] long BookingId,
+        [property: JsonPropertyName("actor_id")] long ActorId,
+        [property: JsonPropertyName("amount_vnd")] decimal AmountVnd,
+        [property: JsonPropertyName("hold_expires_at")] DateTime HoldExpiresAt);
+    public sealed record ProviderEvent(
+        [property: JsonPropertyName("id")] Guid Id,
+        [property: JsonPropertyName("payment_id")] long PaymentId,
+        [property: JsonPropertyName("transaction_ref")] string TransactionRef,
+        [property: JsonPropertyName("amount_vnd")] decimal AmountVnd,
+        [property: JsonPropertyName("currency")] string Currency,
+        [property: JsonPropertyName("status")] string Status);
+    public sealed record RefundRequest(
+        [property: JsonPropertyName("payment_id")] long PaymentId,
+        [property: JsonPropertyName("booking_id")] long BookingId,
+        [property: JsonPropertyName("operation_id")] Guid OperationId,
+        [property: JsonPropertyName("reason")] string Reason);
+
+    private static string Secret => Environment.GetEnvironmentVariable("MOCK_PAYMENT_SECRET")
+        is { Length: >= 32 } value ? value : throw new InvalidOperationException("MOCK_PAYMENT_SECRET must have at least 32 characters");
+
+    public static void Map(WebApplication app)
+    {
+        _ = Secret;
+        app.MapPost("/internal/checkouts", CreateCheckout);
+        app.MapPost("/internal/refunds", Refund);
+        app.MapPost("/payments/webhooks/mock", Webhook);
+        app.MapGet("/sandbox/checkout/{token}", CheckoutPage);
+        app.MapPost("/sandbox/checkout/{token}/confirm", ConfirmSandbox);
+        app.MapGet("/payments/{id:long}", GetPayment);
+    }
+
+    private static async Task<IResult> CreateCheckout(HttpRequest request, CheckoutRequest input, NpgsqlDataSource db)
+    {
+        if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+        if (input.BookingId < 1 || input.ActorId < 1 || input.AmountVnd <= 0
+            || input.AmountVnd != decimal.Truncate(input.AmountVnd) || input.HoldExpiresAt <= DateTime.UtcNow)
+            return Results.BadRequest(new { error = "Invalid checkout request" });
+        var token = Token(input.BookingId);
+        await using var connection = await db.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var command = new NpgsqlCommand("""
+            INSERT INTO payments(booking_id,actor_id,amount,method,status,currency,checkout_expires_at,checkout_token_hash)
+            VALUES (@booking,@actor,@amount,'MOCK_HOSTED','PENDING','VND',@expires,@hash)
+            ON CONFLICT (booking_id) DO UPDATE SET booking_id=EXCLUDED.booking_id
+            RETURNING id,actor_id,amount,status,checkout_expires_at
+            """, connection, transaction);
+        command.Parameters.AddWithValue("booking", input.BookingId);
+        command.Parameters.AddWithValue("actor", input.ActorId);
+        command.Parameters.AddWithValue("amount", input.AmountVnd);
+        command.Parameters.AddWithValue("expires", input.HoldExpiresAt);
+        command.Parameters.AddWithValue("hash", Sha(token));
+        await using var reader = await command.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        var id = reader.GetInt64(0);
+        var actor = reader.GetInt64(1);
+        var amount = reader.GetDecimal(2);
+        var status = reader.GetString(3);
+        var expires = reader.GetDateTime(4);
+        await reader.DisposeAsync();
+        if (actor != input.ActorId || amount != input.AmountVnd || expires != input.HoldExpiresAt)
+            return Results.Conflict(new { error = "Checkout identity or amount changed" });
+        await transaction.CommitAsync();
+        return Results.Ok(new { payment_id = id.ToString(CultureInfo.InvariantCulture), status,
+            checkout_url = $"/sandbox/checkout/{token}", amount_vnd = amount, currency = "VND", expires_at = expires });
+    }
+
+    private static async Task<IResult> CheckoutPage(string token, NpgsqlDataSource db)
+    {
+        var payment = await LookupToken(db, token);
+        if (payment is null) return Results.NotFound();
+        if (payment.Value.Expires <= DateTime.UtcNow || payment.Value.Status != "PENDING")
+            return Results.Conflict(new { error = "Checkout is no longer available" });
+        var html = $"""
+            <!doctype html><html lang="vi"><meta charset="utf-8"><title>Thanh toán mô phỏng</title>
+            <body><main><h1>Thanh toán mô phỏng</h1><p>Đây là môi trường thử nghiệm; không nhập thông tin thẻ.</p>
+            <p>Số tiền: {payment.Value.Amount.ToString("N0", CultureInfo.InvariantCulture)} VND</p>
+            <form method="post" action="/sandbox/checkout/{token}/confirm"><button type="submit">Xác nhận thanh toán thử</button></form>
+            </main></body></html>
+            """;
+        return Results.Content(html, "text/html; charset=utf-8");
+    }
+
+    private static async Task<IResult> ConfirmSandbox(string token, NpgsqlDataSource db)
+    {
+        var payment = await LookupToken(db, token);
+        if (payment is null) return Results.NotFound();
+        if (payment.Value.Expires <= DateTime.UtcNow && payment.Value.Status == "PENDING")
+            return Results.Conflict(new { error = "Checkout expired" });
+        if (payment.Value.Status is "SUCCEEDED" or "REFUND_PENDING" or "REFUNDED")
+            return Results.Ok(new { status = payment.Value.Status, payment_id = payment.Value.Id.ToString(CultureInfo.InvariantCulture) });
+        if (payment.Value.Status != "PENDING") return Results.Conflict(new { error = "Payment is closed" });
+        var evt = new ProviderEvent(Guid.NewGuid(), payment.Value.Id, $"mock-{payment.Value.Id}",
+            payment.Value.Amount, "VND", "SUCCEEDED");
+        return await ApplyEvent(db, evt);
+    }
+
+    private static async Task<IResult> Webhook(HttpRequest request, NpgsqlDataSource db)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (!long.TryParse(request.Headers["x-mock-timestamp"], out var stamp)
+            || stamp < now - 300 || stamp > now + 300)
+            return Results.Unauthorized();
+        using var memory = new MemoryStream();
+        await request.Body.CopyToAsync(memory);
+        if (memory.Length is < 2 or > 8192) return Results.BadRequest();
+        var body = memory.ToArray();
+        var signed = Encoding.UTF8.GetBytes(stamp.ToString(CultureInfo.InvariantCulture) + ".")
+            .Concat(body).ToArray();
+        var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(Secret), signed);
+        byte[] supplied;
+        try { supplied = Convert.FromHexString(request.Headers["x-mock-signature"].ToString()); }
+        catch (FormatException) { return Results.Unauthorized(); }
+        if (!CryptographicOperations.FixedTimeEquals(expected, supplied)) return Results.Unauthorized();
+        ProviderEvent? evt;
+        try { evt = JsonSerializer.Deserialize<ProviderEvent>(body); }
+        catch (JsonException) { return Results.BadRequest(); }
+        return evt is null ? Results.BadRequest() : await ApplyEvent(db, evt);
+    }
+
+    private static async Task<IResult> ApplyEvent(NpgsqlDataSource db, ProviderEvent evt)
+    {
+        if (evt.Id == Guid.Empty || evt.PaymentId < 1 || string.IsNullOrWhiteSpace(evt.TransactionRef)
+            || evt.TransactionRef.Length > 200 || evt.Status is not ("SUCCEEDED" or "FAILED")
+            || evt.Currency != "VND" || evt.AmountVnd <= 0) return Results.BadRequest();
+        await using var connection = await db.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var select = new NpgsqlCommand("SELECT booking_id,amount,status,transaction_ref FROM payments WHERE id=@id FOR UPDATE", connection, transaction);
+        select.Parameters.AddWithValue("id", evt.PaymentId);
+        await using var reader = await select.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return Results.NotFound();
+        var bookingId = reader.GetInt64(0);
+        var amount = reader.GetDecimal(1);
+        var current = reader.GetString(2);
+        var currentRef = reader.IsDBNull(3) ? null : reader.GetString(3);
+        await reader.DisposeAsync();
+        if (amount != evt.AmountVnd || currentRef is not null && currentRef != evt.TransactionRef)
+            return Results.Conflict(new { error = "Payment amount or transaction mismatch" });
+        await using var eventInsert = new NpgsqlCommand("""
+            INSERT INTO provider_events(id,payment_id,transaction_ref,status,amount,currency)
+            VALUES (@id,@payment,@reference,@status,@amount,@currency)
+            ON CONFLICT DO NOTHING RETURNING id
+            """, connection, transaction);
+        eventInsert.Parameters.AddWithValue("id", evt.Id);
+        eventInsert.Parameters.AddWithValue("payment", evt.PaymentId);
+        eventInsert.Parameters.AddWithValue("reference", evt.TransactionRef);
+        eventInsert.Parameters.AddWithValue("status", evt.Status);
+        eventInsert.Parameters.AddWithValue("amount", evt.AmountVnd);
+        eventInsert.Parameters.AddWithValue("currency", evt.Currency);
+        var inserted = await eventInsert.ExecuteScalarAsync();
+        if (inserted is null)
+        {
+            await using var prior = new NpgsqlCommand("""
+                SELECT payment_id,transaction_ref,status,amount,currency FROM provider_events
+                WHERE id=@id OR (transaction_ref=@reference AND status=@status)
+                ORDER BY CASE WHEN id=@id THEN 0 ELSE 1 END LIMIT 1
+                """, connection, transaction);
+            prior.Parameters.AddWithValue("id", evt.Id);
+            prior.Parameters.AddWithValue("reference", evt.TransactionRef);
+            prior.Parameters.AddWithValue("status", evt.Status);
+            await using var previous = await prior.ExecuteReaderAsync();
+            if (!await previous.ReadAsync() || previous.GetInt64(0) != evt.PaymentId
+                || previous.GetString(1) != evt.TransactionRef || previous.GetString(2) != evt.Status
+                || previous.GetDecimal(3) != evt.AmountVnd || previous.GetString(4) != evt.Currency)
+                return Results.Conflict(new { error = "Provider event identity reused with different data" });
+            await previous.DisposeAsync();
+            await transaction.CommitAsync();
+            return Results.Ok(new { accepted = true, duplicate = true });
+        }
+        if (current == "PENDING")
+        {
+            await using var update = new NpgsqlCommand("""
+                UPDATE payments SET status=@status,transaction_ref=@reference,paid_at=CASE WHEN @status='SUCCEEDED' THEN now() ELSE NULL END
+                WHERE id=@id RETURNING id,booking_id,actor_id,amount,currency,status,transaction_ref,paid_at
+                """, connection, transaction);
+            update.Parameters.AddWithValue("id", evt.PaymentId);
+            update.Parameters.AddWithValue("status", evt.Status);
+            update.Parameters.AddWithValue("reference", evt.TransactionRef);
+            var rows = await ApiHost.ReadRows(update);
+            await OutboxInfrastructure.EnqueueAsync(connection, transaction, "payment", "payments.upserted", evt.PaymentId, rows[0]);
+        }
+        await transaction.CommitAsync();
+        return Results.Ok(new { accepted = true, booking_id = bookingId.ToString(CultureInfo.InvariantCulture) });
+    }
+
+    private static async Task<IResult> Refund(HttpRequest request, RefundRequest input, NpgsqlDataSource db)
+    {
+        if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+        if (input.PaymentId < 1 || input.BookingId < 1 || input.OperationId == Guid.Empty
+            || string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 200) return Results.BadRequest();
+        await using var connection = await db.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var select = new NpgsqlCommand("SELECT booking_id,amount,status FROM payments WHERE id=@id FOR UPDATE", connection, transaction);
+        select.Parameters.AddWithValue("id", input.PaymentId);
+        await using var reader = await select.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return Results.NotFound();
+        var bookingId = reader.GetInt64(0);
+        var amount = reader.GetDecimal(1);
+        var status = reader.GetString(2);
+        await reader.DisposeAsync();
+        if (bookingId != input.BookingId) return Results.Conflict();
+        if (status is not ("SUCCEEDED" or "REFUND_PENDING" or "REFUNDED")) return Results.Conflict();
+        if (status == "REFUNDED") return Results.Ok(new { status = "REFUNDED" });
+        await using var insert = new NpgsqlCommand("""
+            INSERT INTO refunds(payment_id,amount,reason,status,operation_id)
+            VALUES (@payment,@amount,@reason,'SUCCEEDED',@operation)
+            ON CONFLICT DO NOTHING
+            """, connection, transaction);
+        insert.Parameters.AddWithValue("payment", input.PaymentId);
+        insert.Parameters.AddWithValue("amount", amount);
+        insert.Parameters.AddWithValue("reason", input.Reason);
+        insert.Parameters.AddWithValue("operation", input.OperationId);
+        if (await insert.ExecuteNonQueryAsync() > 0)
+        {
+            await using var update = new NpgsqlCommand("UPDATE payments SET status='REFUNDED' WHERE id=@id RETURNING id,booking_id,actor_id,amount,currency,status,transaction_ref,paid_at", connection, transaction);
+            update.Parameters.AddWithValue("id", input.PaymentId);
+            var rows = await ApiHost.ReadRows(update);
+            await OutboxInfrastructure.EnqueueAsync(connection, transaction, "payment", "payments.upserted", input.PaymentId, rows[0]);
+        }
+        await transaction.CommitAsync();
+        return Results.Ok(new { status = "REFUNDED" });
+    }
+
+    private static async Task<IResult> GetPayment(HttpRequest request, long id, NpgsqlDataSource db, IHttpClientFactory clients)
+    {
+        if (!long.TryParse(request.HttpContext.User.FindFirstValue("sub"), out var actor)) return Results.Challenge();
+        if (!await ServiceSessionValidation.IsActiveAsync(request, clients)) return Results.Challenge();
+        await using var command = db.CreateCommand("SELECT id,booking_id,actor_id,amount,currency,status,paid_at FROM payments WHERE id=@id");
+        command.Parameters.AddWithValue("id", id);
+        var rows = await ApiHost.ReadRows(command);
+        if (rows.Count == 0) return Results.NotFound();
+        if (!long.TryParse(rows[0]["actor_id"]?.ToString(), out var owner) || owner != actor) return Results.Forbid();
+        rows[0].Remove("actor_id");
+        return Results.Ok(rows[0]);
+    }
+
+    private static async Task<(long Id, decimal Amount, DateTime Expires, string Status)?> LookupToken(NpgsqlDataSource db, string token)
+    {
+        if (token.Length != 64 || !token.All(Uri.IsHexDigit)) return null;
+        await using var command = db.CreateCommand("SELECT id,amount,checkout_expires_at,status FROM payments WHERE checkout_token_hash=@hash");
+        command.Parameters.AddWithValue("hash", Sha(token));
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? (reader.GetInt64(0), reader.GetDecimal(1), reader.GetDateTime(2), reader.GetString(3)) : null;
+    }
+
+    private static string Token(long bookingId) => Convert.ToHexString(HMACSHA256.HashData(
+        Encoding.UTF8.GetBytes(Secret), Encoding.UTF8.GetBytes($"checkout:{bookingId}"))).ToLowerInvariant();
+    private static string Sha(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+}

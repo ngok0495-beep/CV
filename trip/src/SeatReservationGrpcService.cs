@@ -151,7 +151,7 @@ public sealed class SeatReservationGrpcService(NpgsqlDataSource db) : SeatReserv
                 throw Rpc(StatusCode.PermissionDenied, "Hold identity mismatch");
             var status = reader.GetString(2);
             var expired = reader.GetDateTime(3) <= DateTime.UtcNow;
-            if (commit && (status is "RELEASED" or "EXPIRED" || expired))
+            if (commit && status != "COMMITTED" && (status is "RELEASED" or "EXPIRED" || expired))
                 throw Rpc(StatusCode.FailedPrecondition, "Hold is no longer active");
             if (!commit && status == "COMMITTED") throw Rpc(StatusCode.FailedPrecondition, "Hold is already committed");
             if (status != "ACTIVE")

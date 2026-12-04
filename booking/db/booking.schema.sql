@@ -10,7 +10,8 @@ CREATE TABLE bookings (
     hold_operation_id UUID,
     version BIGINT NOT NULL DEFAULT 1,
     last_error TEXT,
-    CONSTRAINT bookings_status_check CHECK (status IN ('PENDING', 'PENDING_HOLD', 'AWAITING_PAYMENT', 'CONFIRMED', 'CANCELLED', 'EXPIRED')),
+    payment_id BIGINT,
+    CONSTRAINT bookings_status_check CHECK (status IN ('PENDING', 'PENDING_HOLD', 'AWAITING_PAYMENT', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'REFUND_PENDING', 'REFUNDED')),
     CONSTRAINT bookings_pending_expiry_check CHECK (status <> 'PENDING' OR hold_expires_at IS NOT NULL)
 );
 
@@ -47,3 +48,11 @@ CREATE TABLE idempotency_keys (
     expires_at TIMESTAMPTZ NOT NULL DEFAULT now() + interval '24 hours',
     PRIMARY KEY(actor_id, operation, key_hash)
 );
+CREATE TABLE booking_payment_events (
+    event_id UUID PRIMARY KEY, booking_id BIGINT NOT NULL, payment_id BIGINT NOT NULL,
+    status VARCHAR(20) NOT NULL, amount NUMERIC(12,2) NOT NULL,
+    currency VARCHAR(3) NOT NULL, processed_at TIMESTAMPTZ,
+    attempts INTEGER NOT NULL DEFAULT 0, next_retry_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_error TEXT, received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX booking_payment_pending_idx ON booking_payment_events(next_retry_at) WHERE processed_at IS NULL;

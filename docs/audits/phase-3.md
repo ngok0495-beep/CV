@@ -1,4 +1,4 @@
-# Phase 3 audit (open)
+# Phase 3 audit (accepted)
 
 Scope: Booking command, Trip seat hold, HTTP/RPC idempotency, 100-request race, expiry and recovery. No payment confirmation or ticket issuance in this phase.
 

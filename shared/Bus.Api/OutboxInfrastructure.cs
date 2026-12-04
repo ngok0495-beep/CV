@@ -12,6 +12,10 @@ namespace Bus.Api;
 
 public sealed record OutboxEnvelope(Guid Id, string Source, string Type, long AggregateId, DateTimeOffset OccurredAt, JsonElement Payload);
 public sealed record OutboxSettings(string Source, string[] Targets);
+public interface IOutboxBusinessHandler
+{
+    Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message);
+}
 
 public static class OutboxInfrastructure
 {
@@ -119,7 +123,11 @@ public static class OutboxInfrastructure
             insert.Parameters.AddWithValue("type", message.Type);
             var inserted = await insert.ExecuteScalarAsync();
             if (inserted is not null)
+            {
                 await ApplyAsync(connection, transaction, destination, message);
+                if (app.Services.GetService<IOutboxBusinessHandler>() is { } handler)
+                    await handler.ApplyAsync(connection, transaction, message);
+            }
             await transaction.CommitAsync();
             return Results.Ok(new { accepted = true });
         });

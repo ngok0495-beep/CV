@@ -138,6 +138,7 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       AUTH_SERVICE_URL: http://auth-api:3000
       TRIP_GRPC_URL: http://trip-api:50052
+      PAYMENT_SERVICE_URL: http://payment-api:3000
       LEGACY_BOOKING_WRITES: "false"
     depends_on:
       postgres: {condition: service_healthy}
@@ -149,6 +150,11 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=payment_db;Username=payment_service;Password=${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      MOCK_PAYMENT_SECRET: ${MOCK_PAYMENT_SECRET:?Set MOCK_PAYMENT_SECRET}
+      AUTH_SERVICE_URL: http://auth-api:3000
       OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://notification-api:3000/internal/events
     depends_on:
       postgres: {condition: service_healthy}

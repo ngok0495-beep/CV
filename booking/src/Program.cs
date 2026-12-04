@@ -14,7 +14,15 @@ var app = ApiHost.Create(args, "booking", enableBearer: true, configureBuilder: 
         client.BaseAddress = new Uri(authUrl);
         client.Timeout = TimeSpan.FromSeconds(3);
     });
+    builder.Services.AddHttpClient("payment", client =>
+    {
+        client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("PAYMENT_SERVICE_URL")
+            ?? throw new InvalidOperationException("PAYMENT_SERVICE_URL is required"));
+        client.Timeout = TimeSpan.FromSeconds(5);
+    });
     builder.Services.AddHostedService<BookingHoldReconciler>();
+    builder.Services.AddSingleton<IOutboxBusinessHandler, BookingPaymentInbox>();
+    builder.Services.AddHostedService<BookingPaymentReconciler>();
 });
 var legacyWrites = Environment.GetEnvironmentVariable("LEGACY_BOOKING_WRITES") == "true";
 ApiHost.MapResource(app, new ResourceDefinition("bookings", ["user_id", "trip_id", "total_amount", "status", "hold_expires_at"],

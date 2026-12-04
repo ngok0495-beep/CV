@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -25,6 +26,7 @@ public static class BookingCommands
     {
         app.MapPost("/bookings", Create);
         app.MapGet("/bookings/{id:long}", Get);
+        app.MapPost("/bookings/{id:long}/checkout", Checkout);
     }
 
     private static async Task<IResult> Create(HttpRequest request, CreateBookingInput input, NpgsqlDataSource db,
@@ -121,6 +123,38 @@ public static class BookingCommands
         if (value is null) return Results.NotFound();
         if ((long)value != actor) return Results.Forbid();
         return await Response(db, id, created: false);
+    }
+
+    private static async Task<IResult> Checkout(HttpRequest request, long id, NpgsqlDataSource db, IHttpClientFactory clients)
+    {
+        if (!TryActor(request, out var actor))
+            return request.HttpContext.User.Identity?.IsAuthenticated == true ? Results.Forbid() : Results.Challenge();
+        if (!await ServiceSessionValidation.IsActiveAsync(request, clients)) return Results.Challenge();
+        await using var command = db.CreateCommand("SELECT user_id,total_amount,status,hold_expires_at FROM bookings WHERE id=@id");
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return Results.NotFound();
+        if (reader.GetInt64(0) != actor) return Results.Forbid();
+        var amount = reader.GetDecimal(1);
+        var status = reader.GetString(2);
+        var expires = reader.IsDBNull(3) ? DateTime.MinValue : reader.GetDateTime(3);
+        await reader.DisposeAsync();
+        if (status != "AWAITING_PAYMENT" || expires <= DateTime.UtcNow)
+            return Results.Conflict(new { error = "Booking is not ready for checkout" });
+        using var client = clients.CreateClient("payment");
+        using var call = new HttpRequestMessage(HttpMethod.Post, "/internal/checkouts")
+        {
+            Content = JsonContent.Create(new { booking_id = id, actor_id = actor, amount_vnd = amount, hold_expires_at = expires })
+        };
+        call.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));
+        try
+        {
+            using var response = await client.SendAsync(call, request.HttpContext.RequestAborted);
+            var body = await response.Content.ReadAsStringAsync(request.HttpContext.RequestAborted);
+            return Results.Content(body, "application/json", statusCode: (int)response.StatusCode);
+        }
+        catch (HttpRequestException) { return Results.StatusCode(503); }
+        catch (TaskCanceledException) when (!request.HttpContext.RequestAborted.IsCancellationRequested) { return Results.StatusCode(503); }
     }
 
     private static bool TryActor(HttpRequest request, out long actor)
@@ -270,7 +304,7 @@ public static class BookingCommands
 
     private static async Task<IResult> Response(NpgsqlDataSource db, long id, bool created)
     {
-        await using var command = db.CreateCommand("SELECT id,user_id,trip_id,total_amount,status,hold_id,hold_expires_at,created_at,version FROM bookings WHERE id=@id");
+        await using var command = db.CreateCommand("SELECT id,user_id,trip_id,total_amount,status,hold_id,hold_expires_at,created_at,version,payment_id FROM bookings WHERE id=@id");
         command.Parameters.AddWithValue("id", id);
         var rows = await ApiHost.ReadRows(command);
         if (rows.Count == 0) return Results.NotFound();
