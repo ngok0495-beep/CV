@@ -1,17 +1,28 @@
 using Bus.Api;
 using BusBooking.Contracts.Catalog.V1;
 using Grpc.Core;
+using Npgsql;
 
 var app = ApiHost.Create(args, "trip", enableBearer: true, configureBuilder: builder =>
 {
     var catalogAddress = Environment.GetEnvironmentVariable("CATALOG_GRPC_URL")
         ?? throw new InvalidOperationException("CATALOG_GRPC_URL is required");
     builder.Services.AddGrpcClient<RouteQuery.RouteQueryClient>(options => options.Address = new Uri(catalogAddress));
+    var authUrl = Environment.GetEnvironmentVariable("AUTH_SERVICE_URL") ?? throw new InvalidOperationException("AUTH_SERVICE_URL is required");
+    builder.Services.AddHttpClient("auth-session", client =>
+    {
+        client.BaseAddress = new Uri(authUrl);
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
+    builder.Services.AddHostedService<TripSnapshotBackfill>();
 });
-ApiHost.MapResource(app, new ResourceDefinition("trips", ["route_id", "bus_id", "departure_time", "arrival_time", "base_price", "status"], ["route_id", "bus_id", "departure_time", "arrival_time", "base_price"], AllowBearerRead: true,
+var legacyTripWrites = Environment.GetEnvironmentVariable("LEGACY_TRIP_WRITES") == "true";
+ApiHost.MapResource(app, new ResourceDefinition("trips", ["route_id", "bus_id", "departure_time", "arrival_time", "base_price", "status"], ["route_id", "bus_id", "departure_time", "arrival_time", "base_price"], ReadOnly: !legacyTripWrites, AllowBearerRead: true,
     References: [new ReferenceRule("route_id", "catalog", "routes"), new ReferenceRule("bus_id", "catalog", "buses")], PublishEvent: true));
-ApiHost.MapResource(app, new ResourceDefinition("trip_seats", ["trip_id", "seat_code", "price", "status"], ["trip_id", "seat_code", "price"], AllowBearerRead: true));
+ApiHost.MapResource(app, new ResourceDefinition("trip_seats", ["trip_id", "seat_code", "price", "status"], ["trip_id", "seat_code", "price"], ReadOnly: !legacyTripWrites, AllowBearerRead: true));
+await TripSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 await OutboxInfrastructure.InitializeAsync(app);
+TripEndpoints.Map(app);
 app.MapGet("/internal/grpc/routes/{id}", async Task<IResult> (HttpRequest request, string id,
     RouteQuery.RouteQueryClient client, CancellationToken cancellationToken) =>
 {

@@ -93,7 +93,7 @@ const rpcPath = `/internal/grpc/routes/${route.id}`;
   assert.equal(snapshot.destinationCity, 'Hai Phong');
   assert.equal(snapshot.durationMinutes, 150);
   assert.equal(snapshot.distanceKm, '120.00');
-  assert.equal(snapshot.version, 0, 'legacy route version is unspecified');
+  assert.ok(snapshot.version >= 1, 'route snapshot has a persisted version');
   console.log(`Trip -> Catalog gRPC RouteQuery(${route.id}) -> 200, snapshot verified`);
 }
 {

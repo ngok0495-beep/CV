@@ -87,3 +87,9 @@ Luồng hiện tại: Auth → User → Booking; Catalog → Trip → Booking �
 ```
 
 Script tạo Catalog, Trip, tài khoản mẫu, Booking và Payment `PENDING`; nó chờ event đồng bộ trước các bước phụ thuộc. Nếu không truyền mật khẩu qua `DEMO_USER_PASSWORD`, script tạo mật khẩu ngẫu nhiên và lưu trong `scripts/.demo-credentials.json` (đã được `.gitignore`). Không dùng trạng thái payment do client cập nhật làm bằng chứng thanh toán thật. Luồng giữ ghế, hết hạn booking và xác nhận thanh toán thật chưa được triển khai.
+
+## Phase 2: danh mục và tìm chuyến
+
+Demo Compose cho phép Admin đã đăng nhập tạo nhà xe, bến và tuyến qua `POST /admin/operators`, `/admin/stations`, `/admin/routes`; cập nhật tuyến qua `PATCH /admin/routes/{id}`. `POST /admin/trips` nhận `route_id`, `bus_id`, `departure_time` và `base_price` (VND nguyên). Trip lấy snapshot tuyến, xe và sơ đồ ghế qua gRPC nội bộ từ Catalog, tự tính giờ đến, tạo ghế và giá trong cùng giao dịch. PostgreSQL chặn hai chuyến cùng xe trùng giờ. User tìm chuyến không cần đăng nhập qua `GET /trips/search?from=...&to=...&date=YYYY-MM-DD&passengers=1` và xem ghế qua `GET /trips/{id}/seats`.
+
+Schema migration thêm cột snapshot và version, giữ bản ghi cũ; worker Trip bổ sung snapshot cho chuyến lịch sử còn thiếu. Xe và sơ đồ ghế tạm nằm ở Catalog trong Phase 2; ownership sẽ chuyển sang Fleet theo kế hoạch Phase 6. Không có API giữ ghế hoặc thanh toán mới trong Phase 2. Xem [audit Phase 2](docs/audits/phase-2.md) để biết bằng chứng và trạng thái CI.

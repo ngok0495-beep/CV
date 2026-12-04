@@ -93,6 +93,25 @@ jobs:
             sleep 2
           done
           docker compose -f compose.demo.yml exec -T rabbitmq rabbitmq-diagnostics -q ping
+      - name: Test Phase 2 Catalog and Trip contracts
+        shell: bash
+        run: |
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env INTERNAL_API_KEY \
+            --mount "type=bind,src=$PWD/scripts/integration-phase2.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          legacy_id=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d trip_db -qAtc \
+            "INSERT INTO trips(route_id,bus_id,departure_time,arrival_time,base_price,status)
+             SELECT route_id,bus_id,now()+interval '3 days',now()+interval '3 days 3 hours',250000,'SCHEDULED'
+             FROM trips WHERE snapshot_at IS NOT NULL ORDER BY id DESC LIMIT 1 RETURNING id")
+          test -n "$legacy_id"
+          for attempt in $(seq 1 15); do
+            snapshot=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d trip_db -Atc \
+              "SELECT origin_city IS NOT NULL AND destination_city IS NOT NULL AND route_version IS NOT NULL AND bus_version IS NOT NULL AND snapshot_at IS NOT NULL FROM trips WHERE id=$legacy_id")
+            if [ "$snapshot" = t ]; then break; fi
+            sleep 2
+          done
+          test "$snapshot" = t
       - name: Test MassTransit v8 with PostgreSQL and RabbitMQ
         run: |
           docker build --progress quiet -f tests/Messaging.Compatibility.Tests/Dockerfile -t phase0-messaging-test .

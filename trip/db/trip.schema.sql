@@ -6,6 +6,18 @@ CREATE TABLE trips (
     arrival_time TIMESTAMPTZ NOT NULL,
     base_price NUMERIC(12,2) NOT NULL CHECK (base_price >= 0),
     status VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED',
+    origin_station_id BIGINT,
+    destination_station_id BIGINT,
+    origin_city VARCHAR(120),
+    destination_city VARCHAR(120),
+    distance_km NUMERIC(9,2),
+    duration_min INTEGER,
+    route_version BIGINT,
+    operator_id BIGINT,
+    bus_plate VARCHAR(30),
+    bus_version BIGINT,
+    snapshot_at TIMESTAMPTZ,
+    snapshot_backfill_attempted_at TIMESTAMPTZ,
     CONSTRAINT trips_time_check CHECK (arrival_time > departure_time),
     CONSTRAINT trips_status_check CHECK (status IN ('SCHEDULED', 'CANCELLED', 'COMPLETED'))
 );
@@ -22,4 +34,9 @@ CREATE TABLE trip_seats (
 
 CREATE INDEX trips_route_departure_idx ON trips (route_id, departure_time);
 CREATE INDEX trips_bus_departure_idx ON trips (bus_id, departure_time);
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+ALTER TABLE trips ADD CONSTRAINT trips_bus_schedule_no_overlap
+    EXCLUDE USING gist (bus_id WITH =, tstzrange(departure_time, arrival_time, '[)') WITH &&)
+    WHERE (status = 'SCHEDULED');
 CREATE INDEX trip_seats_trip_status_idx ON trip_seats (trip_id, status);
+CREATE INDEX trips_city_departure_idx ON trips (lower(origin_city), lower(destination_city), departure_time) WHERE status = 'SCHEDULED';
