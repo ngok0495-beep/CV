@@ -1,0 +1,171 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+      TRIP_DB_PASSWORD: ${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD}
+      BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
+    volumes:
+      - demo_postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/001-databases.sh:ro
+      - ./user/db/user.schema.sql:/schemas/user.schema.sql:ro
+      - ./catalog/db/catalog.schema.sql:/schemas/catalog.schema.sql:ro
+      - ./trip/db/trip.schema.sql:/schemas/trip.schema.sql:ro
+      - ./booking/db/booking.schema.sql:/schemas/booking.schema.sql:ro
+      - ./payment/db/payment.schema.sql:/schemas/payment.schema.sql:ro
+      - ./notification/db/notification.schema.sql:/schemas/notification.schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bootstrap -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks: [backend]
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    volumes: [demo_rabbitmq_data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+
+  auth-api:
+    build: {context: ., dockerfile: auth/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=auth_db;Username=auth_service;Password=${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      USER_SERVICE_URL: http://user-api:3000
+      CATALOG_SERVICE_URL: http://catalog-api:3000
+      TRIP_SERVICE_URL: http://trip-api:3000
+      OUTBOX_TARGETS: http://user-api:3000/internal/events
+    depends_on:
+      postgres: {condition: service_healthy}
+      user-api: {condition: service_started}
+    networks: [backend]
+
+  user-api:
+    build: {context: ., dockerfile: user/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=user_db;Username=user_service;Password=${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      OUTBOX_TARGETS: http://booking-api:3000/internal/events
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  catalog-api:
+    build: {context: ., dockerfile: catalog/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=catalog_db;Username=catalog_service;Password=${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      OUTBOX_TARGETS: http://trip-api:3000/internal/events
+      GRPC_PORT: 50051
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  trip-api:
+    build: {context: ., dockerfile: trip/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=trip_db;Username=trip_service;Password=${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      OUTBOX_TARGETS: http://booking-api:3000/internal/events
+      CATALOG_GRPC_URL: http://catalog-api:50051
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  booking-api:
+    build: {context: ., dockerfile: booking/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      OUTBOX_TARGETS: http://payment-api:3000/internal/events
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  payment-api:
+    build: {context: ., dockerfile: payment/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=payment_db;Username=payment_service;Password=${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://notification-api:3000/internal/events
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  notification-api:
+    build: {context: ., dockerfile: notification/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=notification_db;Username=notification_service;Password=${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  gateway:
+    build: {context: ., dockerfile: gateway/Dockerfile}
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+    depends_on:
+      auth-api: {condition: service_started}
+    networks: [ingress, backend]
+
+  nginx:
+    build: {context: ., dockerfile: deploy/nginx/Dockerfile}
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      gateway: {condition: service_started}
+    networks: [ingress]
+
+networks:
+  ingress: {}
+  backend: {internal: true}
+
+volumes:
+  demo_postgres_data: {}
+  demo_rabbitmq_data: {}

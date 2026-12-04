@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package busbooking.catalog.v1;
+option csharp_namespace = "BusBooking.Contracts.Catalog.V1";
+
+service RouteQuery {
+  rpc GetRouteSnapshot (GetRouteSnapshotRequest) returns (RouteSnapshot);
+}
+
+message GetRouteSnapshotRequest {
+  string route_id = 1;
+}
+
+message RouteSnapshot {
+  string route_id = 1;
+  string origin_station_id = 2;
+  string destination_station_id = 3;
+  string origin_city = 4;
+  string destination_city = 5;
+  string distance_km = 6; // decimal text; never float
+  int32 duration_minutes = 7;
+  int64 version = 8;
+}

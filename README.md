@@ -1,12 +1,27 @@
 # Bus booking microservices
 
-## Giao diện đăng nhập
+## Phase 0: hạ tầng và hợp đồng
+
+Hai tài liệu yêu cầu hiện hành là [`docs/BusBooking_Technical_Specification.md`](docs/BusBooking_Technical_Specification.md) và [`docs/BusBooking_Implementation_Plan.md`](docs/BusBooking_Implementation_Plan.md). Audit và bằng chứng ở [`docs/audits/phase-0.md`](docs/audits/phase-0.md); Phase 0 chưa nghiệm thu vì GitHub Actions chưa có lần chạy thành công. Repository hiện có 7 service. Backend và Gateway đã nâng lên .NET 10 LTS; Angular Material shell, Nginx, RabbitMQ, Redis, OpenAPI và proto v1 đã chạy trong stack demo cục bộ. Lộ trình vẫn là 15 microservices + Gateway qua Phase 0–15, 4 role, GPS Simulation, SignalR, Cloudflare Tunnel miễn phí và mục tiêu 20 người dùng đồng thời.
+
+`compose.demo.yml` là stack riêng để diễn tập kiến trúc đích, dùng một PostgreSQL với 7 database logic hiện có và chỉ công khai Nginx trên `127.0.0.1:8080`. Nó không dùng lại hoặc xóa volume của `docker-compose.yml`. Sao chép `.env.demo.example` thành `.env.demo`, điền giá trị ngẫu nhiên khác nhau cho từng secret, rồi chạy `docker compose --env-file .env.demo -f compose.demo.yml config -q` và `docker compose --env-file .env.demo -f compose.demo.yml up -d --build`. Kiểm tra ingress bằng `powershell -File scripts/smoke-phase0.ps1`. File `.env.demo` hiện tại do Agent tạo bằng giá trị ngẫu nhiên và đã được Git bỏ qua. Không mở Cloudflare Tunnel trước khi kiểm tra port isolation cho môi trường triển khai thực tế.
+
+YARP hiện chỉ allowlist Auth đăng ký/đăng nhập, các API đọc đã xác thực và tìm chuyến cũ. Booking/Payment/Notification write chưa public vì chưa có use case bảo vệ trạng thái và quyền. `contracts/openapi/public-v1.json` là hợp đồng HTTP hiện trạng; `contracts/grpc/catalog/v1/route_query.proto` là hợp đồng RPC mẫu Trip → Catalog. Catalog và Trip đã chạy RPC mẫu qua HTTP/2 trong private network. MassTransit 8.5.12 (Apache-2.0) đã được khóa và thử riêng với PostgreSQL/RabbitMQ trên .NET 10; các service nghiệp vụ chưa dùng MassTransit publisher/consumer để tránh trùng với HTTP outbox hiện tại. Saga, transactional outbox/inbox và idempotency vẫn là yêu cầu cho các phase sau.
+
+## Giao diện đăng nhập trong Compose phát triển
 
 Sau khi chạy Docker Compose, mở `http://localhost:3001/` để đăng nhập. Giao diện gọi `POST /auth/login`, xác thực phiên bằng Bearer token với `GET /auth/me`, rồi chuyển đến `/home.html`. Trang chính lấy danh sách thành phố từ `GET /api/locations` và tìm chuyến từ `GET /api/trips/search`; Auth service tổng hợp dữ liệu Catalog và Trip bằng API key nội bộ, không gửi key này cho trình duyệt. Tìm kiếm hỗ trợ chiều đi, chiều về, ngày và số hành khách; chỉ hiển thị chuyến đã lên lịch còn đủ ghế. Dữ liệu mẫu trong `scripts/seed-demo.ps1` tạo chuyến sau 7 ngày. Nút **Đăng xuất** xóa token khỏi `sessionStorage` của tab hiện tại. JWT không có cơ chế thu hồi phía máy chủ, nên token đã cấp vẫn có hiệu lực đến khi hết hạn (một giờ).
 
-Toàn bộ 7 API dùng ASP.NET Core 9 và C#. Mỗi service có Dockerfile, database PostgreSQL và file SQL riêng, trừ Auth dùng ASP.NET Core Identity để tự tạo bảng trên database mới. Các API CRUD dùng thư viện C# chung trong `shared/Bus.Api`.
+Toàn bộ 7 API dùng ASP.NET Core 10 và C#. `global.json` khóa SDK 10.0.404; Dockerfile dùng runtime 10.0.15. Mỗi service có Dockerfile, database PostgreSQL và file SQL riêng, trừ Auth dùng ASP.NET Core Identity để tự tạo bảng trên database mới. Các API CRUD dùng thư viện C# chung trong `shared/Bus.Api`.
 
-Mở `BusBooking.sln` để làm việc với toàn bộ project trong .NET SDK.
+Mở `BusBooking.sln` để làm việc với các service hiện có trong .NET SDK. `Gateway` và project kiểm tra MassTransit được build riêng trong workflow Phase 0.
+
+Máy kiểm thử cài SDK 10.0.404 riêng tại `$env:USERPROFILE\.dotnet10`. Nếu `dotnet` mặc định chưa tìm thấy SDK 10, đặt thư mục này đầu `PATH` trong phiên PowerShell trước khi chạy lệnh; không cần gỡ runtime cũ:
+
+```powershell
+$env:PATH = "$env:USERPROFILE\.dotnet10;$env:PATH"
+dotnet --version
+```
 
 Kiểm tra biên dịch bằng `dotnet build BusBooking.sln`. Các service dùng NuGet packages Npgsql, MailKit và ASP.NET Core Identity.
 
@@ -33,7 +48,7 @@ CV/
 
 ## Chạy
 
-1. Sao chép `.env.example` thành `.env` và thay mật khẩu, API key, JWT secret.
+1. Sao chép `.env.example` thành `.env` và điền mật khẩu riêng, API key, JWT secret ngẫu nhiên. Các biến secret để trống sẽ bị Compose từ chối.
 2. Mở Docker Desktop.
 3. Chạy `docker compose up --build -d`, rồi kiểm tra bằng `docker compose ps`.
 
@@ -68,7 +83,7 @@ Luồng hiện tại: Auth → User → Booking; Catalog → Trip → Booking �
 Để nạp dữ liệu mẫu qua API sau khi `docker compose up --build -d`, chạy trong PowerShell:
 
 ```powershell
-.\scripts\seed-demo.ps1 -ApiKey local_dev_key
+.\scripts\seed-demo.ps1 -ApiKey $env:INTERNAL_API_KEY
 ```
 
 Script tạo Catalog, Trip, tài khoản mẫu, Booking và Payment `PENDING`; nó chờ event đồng bộ trước các bước phụ thuộc. Nếu không truyền mật khẩu qua `DEMO_USER_PASSWORD`, script tạo mật khẩu ngẫu nhiên và lưu trong `scripts/.demo-credentials.json` (đã được `.gitignore`). Không dùng trạng thái payment do client cập nhật làm bằng chứng thanh toán thật. Luồng giữ ghế, hết hạn booking và xác nhận thanh toán thật chưa được triển khai.

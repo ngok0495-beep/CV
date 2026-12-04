@@ -18,7 +18,8 @@ public sealed record ResourceDefinition(string Table, string[] Fields, string[] 
 
 public static class ApiHost
 {
-    public static WebApplication Create(string[] args, string service, bool enableBearer = false)
+    public static WebApplication Create(string[] args, string service, bool enableBearer = false,
+        Action<WebApplicationBuilder>? configureBuilder = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         var connectionString = Environment.GetEnvironmentVariable("DATABASE_URL") ?? throw new InvalidOperationException("DATABASE_URL is required");
@@ -26,6 +27,7 @@ public static class ApiHost
         if (string.IsNullOrWhiteSpace(apiKey)) throw new InvalidOperationException("INTERNAL_API_KEY is required");
         builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PORT") ?? "3000"}");
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
+        configureBuilder?.Invoke(builder);
         OutboxInfrastructure.AddServices(builder.Services, service, connectionString);
         if (enableBearer)
         {

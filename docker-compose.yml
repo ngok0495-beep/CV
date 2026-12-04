@@ -4,12 +4,12 @@ services:
     environment:
       POSTGRES_DB: auth_db
       POSTGRES_USER: auth_service
-      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:-auth_dev_password}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
     ports: ["5433:5432"]
     volumes:
       - auth_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U auth_service -d auth_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U auth_service -d auth_db"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -19,13 +19,13 @@ services:
     environment:
       POSTGRES_DB: user_db
       POSTGRES_USER: user_service
-      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:-user_dev_password}
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
     ports: ["5439:5432"]
     volumes:
       - user_profile_data:/var/lib/postgresql/data
       - ./user/db/user.schema.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U user_service -d user_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U user_service -d user_db"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -35,13 +35,13 @@ services:
     environment:
       POSTGRES_DB: catalog_db
       POSTGRES_USER: catalog_service
-      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog_dev_password}
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
     ports: ["5434:5432"]
     volumes:
       - catalog_data:/var/lib/postgresql/data
       - ./catalog/db/catalog.schema.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U catalog_service -d catalog_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U catalog_service -d catalog_db"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -51,13 +51,13 @@ services:
     environment:
       POSTGRES_DB: trip_db
       POSTGRES_USER: trip_service
-      POSTGRES_PASSWORD: ${TRIP_DB_PASSWORD:-trip_dev_password}
+      POSTGRES_PASSWORD: ${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD}
     ports: ["5435:5432"]
     volumes:
       - trip_data:/var/lib/postgresql/data
       - ./trip/db/trip.schema.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U trip_service -d trip_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U trip_service -d trip_db"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -67,13 +67,13 @@ services:
     environment:
       POSTGRES_DB: booking_db
       POSTGRES_USER: booking_service
-      POSTGRES_PASSWORD: ${BOOKING_DB_PASSWORD:-booking_dev_password}
+      POSTGRES_PASSWORD: ${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
     ports: ["5436:5432"]
     volumes:
       - booking_data:/var/lib/postgresql/data
       - ./booking/db/booking.schema.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U booking_service -d booking_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U booking_service -d booking_db"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -83,13 +83,13 @@ services:
     environment:
       POSTGRES_DB: payment_db
       POSTGRES_USER: payment_service
-      POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_password}
+      POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
     ports: ["5437:5432"]
     volumes:
       - payment_data:/var/lib/postgresql/data
       - ./payment/db/payment.schema.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U payment_service -d payment_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U payment_service -d payment_db"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -99,13 +99,13 @@ services:
     environment:
       POSTGRES_DB: notification_db
       POSTGRES_USER: notification_service
-      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification_dev_password}
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
     ports: ["5438:5432"]
     volumes:
       - notification_data:/var/lib/postgresql/data
       - ./notification/db/notification.schema.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U notification_service -d notification_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U notification_service -d notification_db"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -116,9 +116,9 @@ services:
       dockerfile: auth/Dockerfile
     environment:
       PORT: 3000
-      DATABASE_URL: Host=auth-db;Port=5432;Database=auth_db;Username=auth_service;Password=${AUTH_DB_PASSWORD:-auth_dev_password}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-local_dev_key}
-      JWT_SECRET: ${JWT_SECRET:-local_dev_jwt_secret_change_me_123456}
+      DATABASE_URL: Host=auth-db;Port=5432;Database=auth_db;Username=auth_service;Password=${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       USER_SERVICE_URL: http://user-api:3000
@@ -136,9 +136,9 @@ services:
       dockerfile: user/Dockerfile
     environment:
       PORT: 3000
-      DATABASE_URL: Host=user-db;Port=5432;Database=user_db;Username=user_service;Password=${USER_DB_PASSWORD:-user_dev_password}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-local_dev_key}
-      JWT_SECRET: ${JWT_SECRET:-local_dev_jwt_secret_change_me_123456}
+      DATABASE_URL: Host=user-db;Port=5432;Database=user_db;Username=user_service;Password=${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       OUTBOX_TARGETS: http://booking-api:3000/internal/events
@@ -152,9 +152,9 @@ services:
       dockerfile: catalog/Dockerfile
     environment:
       PORT: 3000
-      DATABASE_URL: Host=catalog-db;Port=5432;Database=catalog_db;Username=catalog_service;Password=${CATALOG_DB_PASSWORD:-catalog_dev_password}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-local_dev_key}
-      JWT_SECRET: ${JWT_SECRET:-local_dev_jwt_secret_change_me_123456}
+      DATABASE_URL: Host=catalog-db;Port=5432;Database=catalog_db;Username=catalog_service;Password=${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       OUTBOX_TARGETS: http://trip-api:3000/internal/events
@@ -168,9 +168,9 @@ services:
       dockerfile: trip/Dockerfile
     environment:
       PORT: 3000
-      DATABASE_URL: Host=trip-db;Port=5432;Database=trip_db;Username=trip_service;Password=${TRIP_DB_PASSWORD:-trip_dev_password}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-local_dev_key}
-      JWT_SECRET: ${JWT_SECRET:-local_dev_jwt_secret_change_me_123456}
+      DATABASE_URL: Host=trip-db;Port=5432;Database=trip_db;Username=trip_service;Password=${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       OUTBOX_TARGETS: http://booking-api:3000/internal/events
@@ -184,8 +184,8 @@ services:
       dockerfile: booking/Dockerfile
     environment:
       PORT: 3000
-      DATABASE_URL: Host=booking-db;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD:-booking_dev_password}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-local_dev_key}
+      DATABASE_URL: Host=booking-db;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
       OUTBOX_TARGETS: http://payment-api:3000/internal/events
     ports: ["3004:3000"]
     depends_on:
@@ -197,8 +197,8 @@ services:
       dockerfile: payment/Dockerfile
     environment:
       PORT: 3000
-      DATABASE_URL: Host=payment-db;Port=5432;Database=payment_db;Username=payment_service;Password=${PAYMENT_DB_PASSWORD:-payment_dev_password}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-local_dev_key}
+      DATABASE_URL: Host=payment-db;Port=5432;Database=payment_db;Username=payment_service;Password=${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
       OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://notification-api:3000/internal/events
     ports: ["3005:3000"]
     depends_on:
@@ -210,8 +210,8 @@ services:
       dockerfile: notification/Dockerfile
     environment:
       PORT: 3000
-      DATABASE_URL: Host=notification-db;Port=5432;Database=notification_db;Username=notification_service;Password=${NOTIFICATION_DB_PASSWORD:-notification_dev_password}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-local_dev_key}
+      DATABASE_URL: Host=notification-db;Port=5432;Database=notification_db;Username=notification_service;Password=${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}

@@ -1,0 +1,145 @@
+# Bus Booking – Implementation Plan
+
+Bản 6.1 FINAL (theo giai đoạn) · Repository: ngok0495-beep/CV
+
+**Đặc tả bắt buộc:** [BusBooking_Technical_Specification.md](BusBooking_Technical_Specification.md). Đọc cả hai file trước khi code. Các số mục được giữ nguyên từ Master Plan V6 để đối chiếu; các tham chiếu đến mục không có trong file này thuộc file Tech. Hai file thay thế Master Plan V6 nguyên khối và các phiên bản V1–V5.
+
+## 0. Quy tắc thực hiện
+
+**Quy tắc cho AI Agent:** Đọc cả hai tài liệu và source hiện tại trước khi code. Mục 4 và 10 trong file Tech là hợp đồng ownership/API đích ưu tiên; các route cũ trong phần role chỉ là luồng tham chiếu và phải được đối chiếu khi migration. Không tự tạo service thứ 16 hoặc đổi stack nếu chưa có ADR. Không đánh dấu task hoàn tất khi chưa chạy test. Trước mỗi phase, lập danh sách file thay đổi, dependency, migration và acceptance criteria; chỉ triển khai phase đã được duyệt.
+
+A: MVP bắt buộc; B: kỹ thuật nâng cao bắt buộc trước phát hành portfolio; C: điểm cộng sau MVP. Các API, dữ liệu, công nghệ bổ sung và mốc tiến độ là đề xuất. Chỉ đánh dấu xong khi có bằng chứng nghiệm thu.
+
+## 1. Phạm vi triển khai
+
+Giữ nguyên phạm vi V6: 15 microservices nghiệp vụ và 1 API Gateway; 4 role Admin, User, Driver, Employee; GPS Simulation; Cloudflare Quick Tunnel miễn phí; mục tiêu 20 người dùng đồng thời. Kế hoạch triển khai theo giai đoạn, không ấn định thời gian; chỉ chuyển giai đoạn khi đạt tiêu chí nghiệm thu. Giai đoạn 0 phải xác minh source, schema, build và test thực tế trước khi đánh dấu tiến độ.
+
+# 16. Implementation plan – theo giai đoạn
+
+Không giới hạn số tuần; tiến độ phụ thuộc vào kết quả nghiệm thu và nhân sự. V1: 8 service (7 hiện có + Ticket); V2: thêm Fleet, Driver, Employee, Dispatch (12); V3: thêm Tracking, Reporting, Audit (15). Gateway dùng từ đầu. Phase 0 là nền tảng; V1 hoàn tất ở Phase 5, V2 ở Phase 10, V3 ở Phase 15. Các phase có thể thực hiện song song nếu dependency đã nghiệm thu và không xung đột hợp đồng. Không chuyển phase phụ thuộc khi phase trước chưa đạt nghiệm thu. Các chức năng vận hành đầy đủ ở V2; V1 có thể dùng snapshot danh mục và tài khoản thử nghiệm, không triển khai Workforce trung gian.
+
+| Giai đoạn | Task / phụ thuộc | Deliverable và nghiệm thu |
+|---|---|---|
+| Phase 0 | P0 audit, Compose, ADR, Gateway | Build repo, inventory route/schema, OpenAPI, proto v1, HTTP/2 Compose, CI smoke test, Nginx ingress local |
+| Phase 1 | Auth, User (P0) | Seed 4 role, refresh, reset, ownership test |
+| Phase 2 | Catalog, Trip (Auth) | Tìm chuyến, giá, ghế snapshot, migration, gRPC Trip/Catalog |
+| Phase 3 | Booking, hold (Trip) | 100 request tranh ghế, chỉ 1 hold hợp lệ; test RPC idempotency |
+| Phase 4 | Payment, Saga, outbox (Booking) | Checkout sandbox, webhook trùng/muộn, bù trừ |
+| Phase 5 | Ticket, Notification (Payment) | QR, phát hành idempotent, E2E V1 |
+| Phase 6 | Fleet (Catalog) | CRUD xe, bảo trì, chuyển ownership xe/sơ đồ |
+| Phase 7 | Driver, Employee (Auth) | Provisioning, giấy phép, ca trực, tenant policies |
+| Phase 8 | Dispatch (Fleet, Driver, Trip) | Phân công chống chồng lịch; test concurrent và gRPC Fleet/Driver |
+| Phase 9 | Driver dashboard (Dispatch) | Nhận chuyến, manifest, trạng thái, báo sự cố |
+| Phase 10 | Employee dashboard (Ticket, Dispatch) | Bán tại quầy, check-in, chấm công; E2E V2 |
+| Phase 11 | Tracking (Trip, Dispatch) | GPS Simulation bằng BackgroundService, SignalR, quyền truy cập theo chuyến |
+| Phase 12 | Reporting (Payment, Ticket, Employee) | Projection, doanh thu và báo cáo ca đối soát |
+| Phase 13 | Audit, Admin dashboard | Audit tập trung, lọc dữ liệu, truy vết correlation |
+| Phase 14 | Hardening, fault/load test | Bảo mật, DLQ/replay, backup/restore, k6 20 VU, gRPC fault/contract test, kiểm tra cô lập port |
+| Phase 15 | Release V3 | E2E 4 role, Cloudflare Quick Tunnel HTTPS, README, demo, CI/CD, kiểm tra SignalR qua tunnel |
+
+Phase 0: không tự sửa hàng loạt source; audit Program.cs, csproj, schema, Compose và FE; chốt API contract, Auth/User và provisioning 4 role. Mỗi PR có migration, test và cập nhật checklist. Không đánh dấu hoàn thành dựa trên tài liệu này.
+
+# 17. Checklist nghiệm thu và bàn giao
+
+| Hạng mục     | Bằng chứng cần có                                  | Người làm / trạng thái   |
+|--------------|----------------------------------------------------|--------------------------|
+| A0 Auth/User | 4 role seed, test quyền chéo, refresh/revoke       | \_\_\_\_ / Chưa xác minh |
+| AD1–7        | Admin tạo nhà xe, xe, chuyến, phân công; audit     | \_\_\_\_ / Chưa xác minh |
+| US1–7        | E2E tìm chuyến đến nhận vé, hủy và hoàn tiền test  | \_\_\_\_ / Chưa xác minh |
+| DR1–6        | Lịch tài xế, manifest, depart/complete, incident   | \_\_\_\_ / Chưa xác minh |
+| EM1–7        | Bán vé hộ, check-in QR, báo cáo ca                 | \_\_\_\_ / Chưa xác minh |
+| Concurrency  | Tranh ghế, check-in trùng, hủy/khởi hành đồng thời | \_\_\_\_ / Chưa xác minh |
+| Resilience   | Worker crash, webhook trùng/muộn, service lỗi      | \_\_\_\_ / Chưa xác minh |
+| Tracking | Mô phỏng, pause/resume, restart, event trùng, authorization, nhãn Simulation | ____ / Chưa xác minh |
+| Release      | CI xanh, backup/restore, dashboard, k6, README     | \_\_\_\_ / Chưa xác minh |
+
+## 18.6. Backlog pattern theo giai đoạn
+
+| Giai đoạn | Việc bổ sung | Điều kiện hoàn tất |
+|---|---|---|
+| Phase 0 | ADR pattern, RabbitMQ, contract, CI, architecture test | Compose broker + DB; xác minh package/licence; test boundary |
+| Phase 1 | DI, middleware, policy, Auth outbox/User inbox | Provisioning idempotent; lỗi broker không mất account event |
+| Phase 2–3 | Trip state/pricing, hold concurrency, Booking commands | Race test và trạng thái sai; không thanh toán trước hold |
+| Phase 4 | Saga persistence, Payment adapter, outbox/inbox, reconciliation | Fault injection và compensation test |
+| Phase 5 | Ticket/Notification consumers, QR idempotency | E2E V1, replay không trùng vé |
+| Phase 6–8 | Fleet/Driver/Employee/Dispatch policies, events và concurrency | Không phân công chồng lịch, quyền tenant đúng |
+| Phase 9–10 | Role dashboards, check-in state và shift | E2E V2, race check-in/depart |
+| Phase 11 | Tracking simulation state/checkpoint, scheduled start tùy chọn | Manual start tự chạy, restart, event trùng, auto-start test |
+| Phase 12–13 | CQRS Reporting, Audit, Redis Cache-Aside | Projection rebuild, đối soát, cache mất vẫn đúng |
+| Phase 14–15 | DLQ, circuit breaker, load/fault tests, release | Bằng chứng thực tế, README/ADR, CI xanh |
+
+## 18.7. Checklist pattern bổ sung
+
+- [ ] Outbox và inbox transaction tests trên PostgreSQL/RabbitMQ thật.
+- [ ] Saga lưu bền vững, compensation idempotent, recovery sau restart.
+- [ ] State machine có bảng chuyển trạng thái và test nhánh sai.
+- [ ] API idempotency, unique constraints, race test.
+- [ ] Retry/timeout/circuit breaker, DLQ và replay audit.
+- [ ] CQRS projection rebuild, đối soát và cache fallback.
+- [ ] Architecture test, DI lifetime, provider adapter contract test.
+- [ ] Simulation chạy backend, manual/scheduled start, quyền điều khiển, checkpoint.
+- [ ] ADR nêu lý do cho mỗi pattern thực sự sử dụng; không tự thêm pattern ngoài phạm vi.
+
+## 19.6. Acceptance criteria và backlog
+
+| Giai đoạn | Task | Nghiệm thu |
+|---|---|---|
+| Phase 0 | Proto contracts, Kestrel HTTP/2, client DI, Compose private port | RPC mẫu chạy giữa hai container; không gọi được từ internet; CI compile proto |
+| Phase 2–3 | Trip/Catalog/Booking RPC | Snapshot đúng, auth/scope đúng; deadline và cancellation test; chống double booking vẫn pass |
+| Phase 4–5 | Payment/Ticket RPC | Không phát hành vé sai, webhook trùng và late payment vẫn đúng; không tạo mutation trùng khi retry |
+| Phase 6–10 | Fleet/Driver/Employee/Dispatch RPC | Không phân công chồng lịch; quyền theo nhà xe; service lỗi không giả báo thành công |
+| Phase 11–13 | Tracking access/recovery, tracing | GPS Simulation vẫn chạy theo thiết kế; trace xuyên REST → gRPC → broker/consumer |
+| Phase 14–15 | Contract/fault/load test và README | Testcontainers chạy RPC thật qua HTTP/2, lỗi Unavailable/deadline, auth sai, proto compatibility; ghi latency thực đo |
+
+- [ ] Kiểm thử consumer crash và RabbitMQ down: Outbox/Inbox vẫn đảm bảo hiệu ứng nghiệp vụ idempotent; gRPC không thay thế outbox.
+- [ ] Kiểm thử deadline xảy ra sau commit: gửi lại cùng operationId không gây hiệu ứng thứ hai; đọc trạng thái phục hồi đúng.
+- [ ] Kiểm thử token sai audience, service không được cấp scope, truy cập chéo operator.
+- [ ] So sánh REST và gRPC trên cùng workload nội bộ, ghi payload, cấu hình máy, throughput, p95 và lỗi; không đặt số giả.
+- [ ] README có sơ đồ ba kênh giao tiếp, contract version, hướng dẫn debug bằng grpcurl ở local và bằng chứng test. AI Agent audit source trước, triển khai từng phase, không tự chuyển toàn bộ REST sang gRPC.
+
+## 20.4. Quy trình triển khai
+
+1. Audit Compose hiện có; tạo compose.demo.yml (hoặc profile demo) và .env.example chỉ gồm placeholder. Cấu hình secret ngoài Git, tạo credential demo riêng, không dùng mật khẩu mặc định.
+2. Chuẩn bị Dockerfile multi-stage cho service và Angular; Nginx config route allowlist; migration chạy có kiểm soát, seed idempotent với 4 role. CI chạy build/test/scan trước khi phát hành. Kiểm tra phiên bản .NET còn được hỗ trợ và tương thích package, đặc biệt MassTransit và giấy phép; không phát sinh chi phí không được duyệt.
+3. Khởi động local, kiểm tra readiness, login, booking sandbox, QR, simulation và SignalR. Chỉ chạy tunnel khi các kiểm tra bảo mật và chức năng pass.
+
+```powershell
+# Ví dụ lệnh sau khi đã tạo compose.demo.yml và cấu hình môi trường
+# (tên file/cổng là thiết kế đích, chưa có sẵn trong repo)
+docker compose -f compose.demo.yml up -d --build
+docker compose -f compose.demo.yml ps
+# Cài cloudflared trên Windows nếu chưa có
+winget install --id Cloudflare.cloudflared
+# Mở tunnel sau khi Nginx tại localhost:8080 hoạt động
+cloudflared tunnel --url http://localhost:8080
+```
+
+4. Cloudflared trả URL HTTPS dạng https://<random>.trycloudflare.com. Chia sẻ URL hiện hành khi demo; không ghi URL tạm thành production domain trong source. Quick Tunnel không có cam kết uptime, giới hạn 200 request đang xử lý đồng thời và không hỗ trợ SSE theo tài liệu nhà cung cấp; kiểm tra lại giới hạn trước demo. Không đồng nhất số request in-flight với số user.
+5. Cấu hình callback/webhook sandbox theo URL hiện tại nếu provider cho phép; xác minh chữ ký, amount/currency, idempotency. Nếu provider yêu cầu URL cố định hoặc không truy cập được, dùng mock payment provider có chữ ký test và ghi rõ trong UI/README; không giả vờ đã tích hợp provider thật. Mailpit chỉ nội bộ; không mở mailbox ra internet. Không chia sẻ tài khoản Admin có quyền quản trị máy, chỉ role ứng dụng giới hạn trên dữ liệu demo; demo admin chỉ cấp cho người thử được phép.
+6. Khi kết thúc demo, dừng tunnel trước; lưu báo cáo test, backup dữ liệu mẫu cần thiết. Reset dữ liệu theo quy trình quản trị nội bộ, không cung cấp endpoint reset công khai. Không auto-deploy trực tiếp vào máy cá nhân từ PR không tin cậy. CI có thể build image trên GitHub; máy cá nhân chủ động pull hoặc build sau khi duyệt, không cần mở SSH hay runner public.
+
+## 20.6. Checklist bàn giao V6
+
+- [x] Phase 0 local: audit Compose, network, port, Nginx local và ADR D20–D22; bằng chứng tại `audits/phase-0.md`. Phase 0 tổng thể vẫn mở đến khi có CI pass và xử lý runtime .NET 9 hết hỗ trợ.
+- [ ] Phase 14: kiểm tra không thể truy cập DB, broker, gRPC, metrics, /internal và console từ public URL; test CSRF, authorization, rate limit và secret scan.
+- [ ] Phase 14: k6 20 VU trong 15 phút, test 100 request tranh ghế local, báo cáo tài nguyên và kết quả thật.
+- [ ] Phase 15: chạy tunnel, E2E 4 role qua HTTPS, SignalR WebSocket/reconnect, GPS Simulation và sandbox/mock webhook.
+- [ ] Phase 15: banner Demo Environment, dữ liệu giả, README hướng dẫn chạy/dừng tunnel, giới hạn uptime/URL, CI/CD, backup/restore, không đưa secret vào Git.
+- [ ] Hai tài liệu Tech và Plan là bộ yêu cầu hiện hành; các bản V1–V5 không còn là kế hoạch hiện hành. Chỉ thay kiến trúc khi có ADR và được duyệt; không tự thêm service hoặc hosting trả phí.
+
+
+## Tham chiếu kỹ thuật và nghiệm thu
+
+- Phân quyền, chức năng bốn role, API, database ownership và migration: file Tech, mục 4–10.
+- Yêu cầu bắt buộc, điểm cộng, xử lý sự cố, bảo mật, Definition of Done: file Tech, mục 11–15.
+- Pattern và gRPC: file Tech, mục 18–19.
+- Kiến trúc mạng, cấu hình demo và ngưỡng kiểm thử hiệu năng: file Tech, mục 20.1–20.3 và 20.5.
+
+Nguồn lịch sử: Master Plan V6 FINAL, repository https://github.com/ngok0495-beep/CV. Tình trạng triển khai hiện tại được ghi ở phụ lục Phase 0 bên dưới và `audits/phase-0.md`.
+
+## Phụ lục tiến độ Phase 0 (2026-12-04)
+
+- Runtime: SDK .NET 10.0.404 (`global.json`), `net10.0`, ASP.NET Core/EF Core 10.0.15 và Npgsql 10.0.4 thay cho .NET 9 đã hết hỗ trợ. Tất cả service hiện có, shared, Gateway, proto và test project đã restore/build cục bộ. Không đổi schema hoặc xóa database/migration.
+- Messaging: chốt MassTransit 8.5.12 Apache-2.0 cho `MassTransit.RabbitMQ` và `MassTransit.EntityFrameworkCore` theo D04. Project kiểm tra độc lập đã kết nối PostgreSQL/RabbitMQ và publish/consume message thử. Chưa tích hợp publisher nghiệp vụ, Saga hay outbox/inbox MassTransit vào service; các bài fault/idempotency thuộc phase triển khai tương ứng.
+- Docker Compose: 12 container demo chạy trên .NET 10 với volume giữ nguyên; Nginx ingress, REST và gRPC mẫu đạt smoke/integration test cục bộ. CI đã có workflow build/test/Compose, nhưng chưa có lần chạy GitHub Actions vì working copy chưa liên kết lịch sử remote và chưa được phép commit/push.
+- Phase 0 chỉ đóng sau khi GitHub Actions chạy thành công và có bằng chứng đầy đủ trong audit. Không tự chuyển sang Phase 1. Các mục tiêu 15 microservices + Gateway, 4 role, SignalR, GPS Simulation, Cloudflare Tunnel miễn phí, 20 người dùng đồng thời và roadmap Phase 0–15 giữ nguyên; không đặt giới hạn số tuần.

@@ -1,0 +1,74 @@
+name: phase-0-checks
+on:
+  push:
+  pull_request:
+env:
+  COMPOSE_PROJECT_NAME: phase0_ci
+
+jobs:
+  build-and-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.404'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and test existing services
+        run: |
+          dotnet restore BusBooking.sln
+          dotnet build BusBooking.sln --no-restore --configuration Release
+          dotnet test BusBooking.sln --no-build --configuration Release
+      - name: Build Gateway and proto contracts
+        run: |
+          dotnet build gateway/Gateway.csproj --configuration Release
+          dotnet build contracts/BusBooking.Contracts.csproj --configuration Release
+          dotnet build tests/Messaging.Compatibility.Tests/Messaging.Compatibility.Tests.csproj --configuration Release
+      - name: Check NuGet security advisories
+        run: node scripts/check-nuget-vulnerabilities.mjs
+      - name: Build Angular shell
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          CHROME_BIN=$(command -v google-chrome || command -v chromium) npm test -- --watch=false --browsers=ChromeHeadless
+          npm audit --omit=dev --audit-level=high
+      - name: Validate demo Compose
+        shell: bash
+        run: |
+          for name in POSTGRES_ADMIN_PASSWORD AUTH_DB_PASSWORD USER_DB_PASSWORD CATALOG_DB_PASSWORD TRIP_DB_PASSWORD BOOKING_DB_PASSWORD PAYMENT_DB_PASSWORD NOTIFICATION_DB_PASSWORD INTERNAL_API_KEY JWT_SECRET RABBITMQ_USER RABBITMQ_PASSWORD; do
+            printf '%s=%s\n' "$name" "$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          done
+          # GITHUB_ENV values become available in the following step.
+      - name: Check Compose syntax
+        run: docker compose -f compose.demo.yml config -q
+      - name: Smoke demo ingress
+        shell: bash
+        run: |
+          docker compose -f compose.demo.yml up -d --build
+          for attempt in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"email":"nobody@example.test","password":"not-a-valid-password"}' http://127.0.0.1:8080/auth/login || true)
+            if [ "$code" = 401 ]; then break; fi
+            sleep 3
+          done
+          test "$code" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/internal/events)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/payments)" = 404
+      - name: Test private services and sample gRPC call
+        run: |
+          docker run --rm --network phase0_ci_backend --env INTERNAL_API_KEY \
+            --mount "type=bind,src=$PWD/scripts/integration-phase0.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+      - name: Test MassTransit v8 with PostgreSQL and RabbitMQ
+        run: |
+          docker build --progress quiet -f tests/Messaging.Compatibility.Tests/Dockerfile -t phase0-messaging-test .
+          export PHASE0_POSTGRES_URL="Host=postgres;Port=5432;Database=postgres;Username=bootstrap;Password=${POSTGRES_ADMIN_PASSWORD}"
+          docker run --rm --network phase0_ci_backend \
+            --env PHASE0_POSTGRES_URL --env RABBITMQ_USER --env RABBITMQ_PASSWORD \
+            phase0-messaging-test
+      - name: Stop demo stack
+        if: always()
+        run: docker compose -f compose.demo.yml down

@@ -1,0 +1,22 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "BusBooking Phase 0 public API", "version": "0.1.0", "description": "Current allowlisted endpoints. Business write workflows remain internal until later phases." },
+  "servers": [{ "url": "/" }],
+  "components": {
+    "securitySchemes": { "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" } },
+    "schemas": {
+      "RegisterRequest": { "type": "object", "required": ["email", "password", "full_name"], "properties": { "email": { "type": "string", "format": "email" }, "password": { "type": "string", "minLength": 12 }, "full_name": { "type": "string" }, "phone": { "type": ["string", "null"] } } },
+      "LoginRequest": { "type": "object", "required": ["email", "password"], "properties": { "email": { "type": "string", "format": "email" }, "password": { "type": "string" } } },
+      "LoginResponse": { "type": "object", "required": ["token", "token_type", "expires_in"], "properties": { "token": { "type": "string" }, "token_type": { "const": "Bearer" }, "expires_in": { "type": "integer" } } },
+      "TripSearchItem": { "type": "object", "required": ["id", "from", "to", "departure_time", "arrival_time", "price", "available_seats"], "properties": { "id": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" }, "departure_time": { "type": "string", "format": "date-time" }, "arrival_time": { "type": "string", "format": "date-time" }, "price": { "type": "number" }, "available_seats": { "type": "integer" } } }
+    }
+  },
+  "paths": {
+    "/auth/register": { "post": { "operationId": "register", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } } } }, "responses": { "201": { "description": "Account and profile created" }, "202": { "description": "Profile provisioning pending" }, "409": { "description": "Account conflict" } } } },
+    "/auth/login": { "post": { "operationId": "login", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } } }, "responses": { "200": { "description": "Bearer token", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginResponse" } } } }, "401": { "description": "Invalid credentials" } } } },
+    "/auth/me": { "get": { "operationId": "getAccount", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Current account" }, "401": { "description": "Invalid token" } } } },
+    "/api/locations": { "get": { "operationId": "listLocations", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "City names", "content": { "application/json": { "schema": { "type": "array", "items": { "type": "string" } } } } }, "503": { "description": "Catalog unavailable" } } } },
+    "/api/trips/search": { "get": { "operationId": "searchTrips", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "from", "in": "query", "required": true, "schema": { "type": "string" } }, { "name": "to", "in": "query", "required": true, "schema": { "type": "string" } }, { "name": "date", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } }, { "name": "returnDate", "in": "query", "schema": { "type": "string", "format": "date" } }, { "name": "passengers", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 4, "default": 1 } }], "responses": { "200": { "description": "Matching trips", "content": { "application/json": { "schema": { "type": "object", "required": ["outbound", "inbound"], "properties": { "outbound": { "type": "array", "items": { "$ref": "#/components/schemas/TripSearchItem" } }, "inbound": { "type": ["array", "null"], "items": { "$ref": "#/components/schemas/TripSearchItem" } } } } } } }, "400": { "description": "Invalid criteria" }, "503": { "description": "Search dependency unavailable" } } } },
+    "/users/{id}": { "get": { "operationId": "getUserProfile", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }], "responses": { "200": { "description": "Own profile or Admin read" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } } } }
+  }
+}
