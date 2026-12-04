@@ -1,4 +1,4 @@
-# Phase 2 audit (open)
+# Phase 2 audit (accepted)
 
 The user approved Phase 2 after Phase 1 CI succeeded. Phase 2 covers Catalog and Trip only: search, server-owned price, seat snapshot, migration and Trip-to-Catalog gRPC. Phase 3 Booking/seat holds has not started.
 
@@ -20,6 +20,6 @@ Before changing either database, `pg_dump -Fc` backups were saved under ignored 
 - [x] Trip creation/search: local test created trips from real Catalog route/bus/2-seat template, including trip 7 after the repeatable-read bus snapshot fix. Arrival = departure + 150 minutes; both seat prices = server supplied 200000 VND; search by city/date returned the trip with 2 seats; 3-passenger search returned empty. After route duration changed to 180 minutes, existing trip retained duration 150 and route version 1. Same-bus overlapping create returned 409 via PostgreSQL exclusion constraint. Legacy internal Trip writes are disabled in demo Compose.
 - [x] Existing-volume migration: Catalog/Trip rebuilt on the running 13-container Compose stack with volumes retained. `trips_bus_schedule_no_overlap` constraint exists. A historical-style row inserted without snapshot (trip 3) acquired origin/destination, route/bus version and `snapshot_at` through the Trip worker within 20 seconds. No pre-existing row or seat state was removed.
 - [x] Local regression: `dotnet build BusBooking.sln --no-restore` succeeded with 0 warnings/errors; `dotnet test BusBooking.sln --no-restore` passed 4 Architecture tests; Phase 0, Phase 1 and Phase 2 container integration scripts passed; `compose.demo.yml config -q` passed; Catalog, Trip and Gateway were rebuilt and started. OpenAPI JSON parsed.
-- [ ] Record successful GitHub Actions run for Phase 2 after an approved commit/push.
+- [x] Commit `319dff3` on `phase2/catalog-trip` passed [GitHub Actions run 47336494725](https://github.com/ngok0495-beep/CV/actions/runs/47336494725) on 2026-12-04. The successful job covered .NET restore/build/unit tests, Gateway/proto build, NuGet advisory check, Angular build/test/npm audit, Compose validation and smoke, Phase 0/1/2 integrations, historical Trip snapshot backfill, and MassTransit v8 with PostgreSQL/RabbitMQ.
 
-Phase 2 is not accepted until its CI run passes and is recorded here. Phase 2 changes are still local; the user's earlier commit/push approval specified `phase1/auth-user`, so Phase 2 push needs separate approval. Do not move to Phase 3 without user confirmation.
+Phase 2 acceptance criteria are met on the branch above. The GitHub runner reported a non-blocking Node.js 20 deprecation annotation for `actions/checkout@v4`, `actions/setup-dotnet@v4` and `actions/setup-node@v4`; the job completed successfully. The local demo stack and its volumes remain in place. Do not move to Phase 3 without user confirmation.
