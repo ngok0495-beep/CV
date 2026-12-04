@@ -51,6 +51,10 @@ services:
       retries: 10
     networks: [backend]
 
+  mailpit:
+    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    networks: [backend]
+
   auth-api:
     build: {context: ., dockerfile: auth/Dockerfile}
     environment:
@@ -64,9 +68,13 @@ services:
       CATALOG_SERVICE_URL: http://catalog-api:3000
       TRIP_SERVICE_URL: http://trip-api:3000
       OUTBOX_TARGETS: http://user-api:3000/internal/events
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: demo@busbooking.local
     depends_on:
       postgres: {condition: service_healthy}
       user-api: {condition: service_started}
+      mailpit: {condition: service_started}
     networks: [backend]
 
   user-api:
@@ -79,6 +87,7 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       OUTBOX_TARGETS: http://booking-api:3000/internal/events
+      AUTH_SERVICE_URL: http://auth-api:3000
     depends_on:
       postgres: {condition: service_healthy}
     networks: [backend]

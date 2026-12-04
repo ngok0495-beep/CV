@@ -6,6 +6,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Bus.Api;
 using Auth.Models;
+using Auth;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = Environment.GetEnvironmentVariable("DATABASE_URL") ?? throw new InvalidOperationException("DATABASE_URL is required");
@@ -21,6 +24,8 @@ builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PO
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString));
 OutboxInfrastructure.AddServices(builder.Services, "auth", connectionString);
+builder.Services.AddScoped<AuthSessions>();
+builder.Services.AddScoped<AuthEmailTokens>();
 builder.Services.AddHttpClient("user", client => { client.BaseAddress = new Uri(userServiceUrl); client.Timeout = TimeSpan.FromSeconds(5); });
 foreach (var service in new[] { "catalog", "trip" })
 {
@@ -61,6 +66,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     };
 });
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        $"{context.Connection.RemoteIpAddress}:{context.Request.Path}",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+});
 builder.Services.AddControllers();
 
 var app = builder.Build();
@@ -68,8 +84,14 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await Phase1Schema.ApplyAsync(db, scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<long>>>());
     try { await db.Users.AnyAsync(); }
     catch (Exception error) { throw new InvalidOperationException("Identity tables are missing. Migrate the existing user database before starting this service.", error); }
+    if (args.Contains("--seed-admin", StringComparer.Ordinal))
+    {
+        await Phase1Schema.SeedAdminAsync(scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(), db);
+        return;
+    }
 }
 await OutboxInfrastructure.InitializeAsync(app);
 app.Use(async (context, next) =>
@@ -80,6 +102,7 @@ app.Use(async (context, next) =>
 });
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

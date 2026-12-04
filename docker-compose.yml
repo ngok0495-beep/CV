@@ -125,6 +125,11 @@ services:
       CATALOG_SERVICE_URL: http://catalog-api:3000
       TRIP_SERVICE_URL: http://trip-api:3000
       OUTBOX_TARGETS: http://user-api:3000/internal/events
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     ports: ["3001:3000"]
     depends_on:
       auth-db: {condition: service_healthy}
@@ -142,6 +147,7 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       OUTBOX_TARGETS: http://booking-api:3000/internal/events
+      AUTH_SERVICE_URL: http://auth-api:3000
     ports: ["3007:3000"]
     depends_on:
       user-db: {condition: service_healthy}
