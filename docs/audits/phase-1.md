@@ -1,4 +1,4 @@
-# Phase 1 audit (open)
+# Phase 1 audit (accepted)
 
 Date: 2026-12-04. Phase 0 acceptance: [GitHub Actions run 47323130785](https://github.com/ngok0495-beep/CV/actions/runs/47323130785), commit `c7e1acc`. The user explicitly approved moving to Phase 1 after Phase 0. Scope is Auth/User only; Phase 2 has not started.
 
@@ -23,7 +23,7 @@ Date: 2026-12-04. Phase 0 acceptance: [GitHub Actions run 47323130785](https://g
 | Local build and regression | .NET 10 solution built with 0 warnings/errors; 4/4 architecture tests passed. `scripts/integration-phase1.mjs` passed all Auth/User assertions with an internally seeded Admin. Phase 0 smoke passed 8/8, and private Phase 0 REST/gRPC integration passed again. `compose.demo.yml` and legacy Compose parsed; 13 demo containers running, PostgreSQL/RabbitMQ/Redis/Mailpit healthy. |
 | Dependency advisories | NuGet scan of solution, Gateway, Contracts and Messaging compatibility project reported 0 advisories; `npm audit --omit=dev` reported 0 production vulnerabilities. These are point in time checks. |
 | Data protection | Before first migration on the existing demo volume, `pg_dump -Fc` backups of Auth and User were saved under ignored `.repo-git/backups/`; `pg_restore -l` read both successfully. SHA-256: Auth `9A9DD51D03EB3178F2396D187D5D1B3B1EBAFEAFC83E710E8AB0CD6259E6D322`, User `BF9D4B0DB21F9768909A382F8B8C2450730F4A83121C513B790F2D86D433BDAA`. No restore into the original databases was attempted. |
-| CI | Workflow includes a Phase 1 integration step, admin seed, hash format check, User/broker outage recovery and all prior Phase 0 gates. **Not yet run on GitHub for these changes.** |
+| CI | [GitHub Actions run 47331825930](https://github.com/ngok0495-beep/CV/actions/runs/47331825930) on commit `7f69b3cd1f3125092ee43382b8fb75604fe16ab8` completed successfully at 12:13:51 UTC. The job passed build/unit, Gateway/proto, NuGet scan, Angular build/test and npm audit, Compose smoke, Phase 0 REST/gRPC, Phase 1 Auth/User, User/broker outage recovery, MassTransit compatibility and stack cleanup without `-v`. |
 
 ## Current checklist
 
@@ -32,8 +32,8 @@ Date: 2026-12-04. Phase 0 acceptance: [GitHub Actions run 47323130785](https://g
 - [x] Four roles, public User registration, internal Admin seed and Driver/Employee provisioning tested locally.
 - [x] Refresh rotation/replay, logout, account status, email verification/reset and ownership tested locally; User/broker outage recovery passed.
 - [x] Current Compose, REST/gRPC regression, build, unit tests and advisory scans passed locally.
-- [ ] Commit and push a separate Phase 1 review branch after the user's Git approval, then record a successful Phase 1 GitHub Actions run.
-- [ ] Review the CI result and only then mark Phase 1 accepted. Do not start Phase 2 without confirmation.
+- [x] Commit and push the user-approved `phase1/auth-user` branch (`7f69b3c`) and record [successful CI run 47331825930](https://github.com/ngok0495-beep/CV/actions/runs/47331825930).
+- [x] Review all CI steps and accept Phase 1. The user authorized the next phase in a subsequent message; Phase 2 work starts separately.
 
 ## Known limits
 
