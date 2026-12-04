@@ -1,0 +1,11 @@
+# D25: Ticket issuance and notification after Booking confirmation
+
+Status: Phase 5 implementation under verification, 2026-12-05.
+
+Booking emits `booking.confirmed` with immutable booking item identities in the same PostgreSQL transaction that changes the booking to `CONFIRMED`. It also backfills confirmed bookings that predate Ticket deployment, without modifying the original bookings. Ticket owns one ticket per `booking_item_id`, guarded by a unique index. Its inbox marker, ticket insertion and `ticket.issued` outbox event commit in one transaction. Replaying a confirmed event with a different event ID does not create another ticket.
+
+Ticket generates an opaque QR token from a service secret and the ticket ID. Only a SHA-256 hash is stored. The QR SVG contains `busbooking:v1:<ticketId>:<token>` and no passenger details. The service checks a live User session and ownership before returning the ticket or QR. A voided or checked-in ticket cannot return an active QR. `QRCoder` 1.9.0 is pinned; its [NuGet page](https://www.nuget.org/packages/qrcoder/1.9.0) lists MIT and .NET 10 compatibility. The solution's NuGet advisory scan reported no findings during local Phase 5 testing.
+
+Notification consumes `ticket.issued` into a deduplicated delivery job. A worker looks up the owner's current email from User, sends a demo message through internal Mailpit and records `SENT`. Delivery failures retry with increasing delay; Ticket and Booking stay confirmed if email is unavailable. SMTP can be at least once after a crash between provider acceptance and marking a job sent; the job itself remains unique per ticket.
+
+D04 remains in force. The Phase 5 business streams `payment.*`, `booking.confirmed` and `ticket.issued` use MassTransit 8.5.12 over RabbitMQ. Their source services commit business state and an outbox row in the same PostgreSQL transaction. A dedicated publisher sends only these event types to RabbitMQ and marks the row delivered after publish; the existing HTTP publisher excludes them. Each destination commits its inbox marker and business effect in one transaction. The remaining legacy reference events still use the existing HTTP outbox, on a disjoint event stream. Local tests stopped RabbitMQ, killed Ticket, and replayed five events through RabbitMQ; CI must reproduce these before V1 acceptance.

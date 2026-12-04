@@ -308,7 +308,7 @@ public static class BookingCommands
         command.Parameters.AddWithValue("id", id);
         var rows = await ApiHost.ReadRows(command);
         if (rows.Count == 0) return Results.NotFound();
-        await using var items = db.CreateCommand("SELECT seat_code,price,passenger_name,passenger_phone FROM booking_items WHERE booking_id=@id ORDER BY seat_code");
+        await using var items = db.CreateCommand("SELECT id,seat_code,price,passenger_name,passenger_phone FROM booking_items WHERE booking_id=@id ORDER BY seat_code");
         items.Parameters.AddWithValue("id", id);
         rows[0]["seats"] = await ApiHost.ReadRows(items);
         var status = (string)rows[0]["status"]!;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-for service in auth user catalog trip booking payment notification; do
+for service in auth user catalog trip booking payment notification ticket; do
   variable="${service^^}_DB_PASSWORD"
   password="${!variable:-}"
   if [[ -z "$password" ]]; then

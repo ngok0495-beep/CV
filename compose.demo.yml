@@ -12,6 +12,7 @@ services:
       BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
+      TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
     volumes:
       - demo_postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/001-databases.sh:ro
@@ -21,6 +22,7 @@ services:
       - ./booking/db/booking.schema.sql:/schemas/booking.schema.sql:ro
       - ./payment/db/payment.schema.sql:/schemas/payment.schema.sql:ro
       - ./notification/db/notification.schema.sql:/schemas/notification.schema.sql:ro
+      - ./ticket/db/ticket.schema.sql:/schemas/ticket.schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bootstrap -d postgres"]
       interval: 5s
@@ -132,7 +134,11 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
-      OUTBOX_TARGETS: http://payment-api:3000/internal/events
+      OUTBOX_TARGETS: http://payment-api:3000/internal/events,http://ticket-api:3000/internal/events
+      OUTBOX_BROKER_TYPES: booking.confirmed
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -156,6 +162,10 @@ services:
       MOCK_PAYMENT_SECRET: ${MOCK_PAYMENT_SECRET:?Set MOCK_PAYMENT_SECRET}
       AUTH_SERVICE_URL: http://auth-api:3000
       OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://notification-api:3000/internal/events
+      OUTBOX_BROKER_TYPES: payment.succeeded,payment.failed,payment.refunded
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
     depends_on:
       postgres: {condition: service_healthy}
     networks: [backend]
@@ -166,6 +176,34 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=notification_db;Username=notification_service;Password=${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      USER_SERVICE_URL: http://user-api:3000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: demo@busbooking.local
+    depends_on:
+      postgres: {condition: service_healthy}
+      mailpit: {condition: service_started}
+    networks: [backend]
+
+  ticket-api:
+    build: {context: ., dockerfile: ticket/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=ticket_db;Username=ticket_service;Password=${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      TICKET_QR_SECRET: ${TICKET_QR_SECRET:?Set TICKET_QR_SECRET}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      OUTBOX_TARGETS: http://notification-api:3000/internal/events
+      OUTBOX_BROKER_TYPES: ticket.issued
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
     depends_on:
       postgres: {condition: service_healthy}
     networks: [backend]

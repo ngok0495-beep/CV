@@ -1,0 +1,130 @@
+using System.Text.Json;
+using MassTransit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+
+namespace Bus.Api;
+
+public sealed record BrokerIntegrationEvent(Guid Id, string Source, string Type, long AggregateId,
+    DateTimeOffset OccurredAt, string Payload);
+
+public static class BrokerTransport
+{
+    public static void Add(IServiceCollection services, string source, bool consume)
+    {
+        var host = Required("RABBITMQ_HOST");
+        var user = Required("RABBITMQ_USER");
+        var password = Required("RABBITMQ_PASSWORD");
+        services.AddMassTransit(config =>
+        {
+            if (consume) config.AddConsumer<BrokerInboxConsumer>();
+            config.UsingRabbitMq((context, bus) =>
+            {
+                bus.Host(host, "/", options =>
+                {
+                    options.Username(user);
+                    options.Password(password);
+                });
+                if (consume)
+                    bus.ReceiveEndpoint($"{source}-integration-v1", endpoint =>
+                    {
+                        endpoint.UseMessageRetry(retry => retry.Interval(5, TimeSpan.FromSeconds(2)));
+                        endpoint.ConfigureConsumer<BrokerInboxConsumer>(context);
+                    });
+            });
+        });
+    }
+
+    private static string Required(string name) => Environment.GetEnvironmentVariable(name)
+        is { Length: > 0 } value ? value : throw new InvalidOperationException($"{name} is required");
+}
+
+public sealed class BrokerInboxConsumer(NpgsqlDataSource db, IOutboxBusinessHandler handler,
+    OutboxSettings settings) : IConsumer<BrokerIntegrationEvent>
+{
+    public async Task Consume(ConsumeContext<BrokerIntegrationEvent> context)
+    {
+        var message = context.Message;
+        var interested = settings.Source switch
+        {
+            "booking" => message.Source == "payment" && message.Type.StartsWith("payment.", StringComparison.Ordinal),
+            "ticket" => message.Source == "booking" && message.Type == "booking.confirmed",
+            "notification" => message.Source == "ticket" && message.Type == "ticket.issued",
+            _ => false
+        };
+        if (!interested) return;
+        using var payload = JsonDocument.Parse(message.Payload);
+        if (message.Id == Guid.Empty || message.AggregateId < 1 || payload.RootElement.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("Invalid integration event");
+        await using var connection = await db.OpenConnectionAsync(context.CancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(context.CancellationToken);
+        await using var insert = new NpgsqlCommand("""
+            INSERT INTO inbox_events(id,source,event_type) VALUES (@id,@source,@type)
+            ON CONFLICT (id) DO NOTHING RETURNING id
+            """, connection, transaction);
+        insert.Parameters.AddWithValue("id", message.Id);
+        insert.Parameters.AddWithValue("source", message.Source);
+        insert.Parameters.AddWithValue("type", message.Type);
+        if (await insert.ExecuteScalarAsync(context.CancellationToken) is not null)
+            await handler.ApplyAsync(connection, transaction,
+                new OutboxEnvelope(message.Id, message.Source, message.Type, message.AggregateId,
+                    message.OccurredAt, payload.RootElement.Clone()));
+        await transaction.CommitAsync(context.CancellationToken);
+    }
+}
+
+public sealed class BrokerOutboxPublisher(NpgsqlDataSource db, OutboxSettings settings, IPublishEndpoint publisher,
+    ILogger<BrokerOutboxPublisher> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try { await PublishBatch(stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception error) { logger.LogWarning(error, "Broker outbox delivery failed"); }
+            await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
+        }
+    }
+
+    private async Task PublishBatch(CancellationToken token)
+    {
+        await using var claim = db.CreateCommand("""
+            UPDATE outbox_events SET locked_until=now()+interval '30 seconds'
+            WHERE id IN (
+                SELECT id FROM outbox_events WHERE delivered_at IS NULL AND next_attempt_at<=now()
+                  AND event_type=ANY(@types) AND (locked_until IS NULL OR locked_until<now())
+                ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED
+            ) RETURNING id,source,event_type,aggregate_id,created_at,payload::text,attempts
+            """);
+        claim.Parameters.AddWithValue("types", settings.BrokerTypes);
+        var batch = new List<(BrokerIntegrationEvent Message, int Attempts)>();
+        await using (var reader = await claim.ExecuteReaderAsync(token))
+            while (await reader.ReadAsync(token))
+                batch.Add((new BrokerIntegrationEvent(reader.GetGuid(0), reader.GetString(1),
+                    reader.GetString(2), reader.GetInt64(3), reader.GetDateTime(4), reader.GetString(5)), reader.GetInt32(6)));
+        foreach (var item in batch)
+        {
+            var success = false;
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                await publisher.Publish(item.Message, timeout.Token);
+                success = true;
+            }
+            catch (Exception error) when (!token.IsCancellationRequested)
+            {
+                logger.LogWarning(error, "Broker unavailable for event {EventId}", item.Message.Id);
+            }
+            await using var update = db.CreateCommand(success
+                ? "UPDATE outbox_events SET delivered_at=now(),locked_until=NULL WHERE id=@id"
+                : "UPDATE outbox_events SET attempts=attempts+1,next_attempt_at=now()+@delay,locked_until=NULL WHERE id=@id");
+            update.Parameters.AddWithValue("id", item.Message.Id);
+            if (!success) update.Parameters.AddWithValue("delay", TimeSpan.FromSeconds(Math.Min(60, 1 << Math.Min(item.Attempts + 1, 6))));
+            await update.ExecuteNonQueryAsync(token);
+        }
+    }
+}

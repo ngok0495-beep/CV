@@ -1,0 +1,67 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Bus.Api;
+using Npgsql;
+
+public sealed class TicketBookingInbox : IOutboxBusinessHandler
+{
+    private static string Secret => Environment.GetEnvironmentVariable("TICKET_QR_SECRET")
+        is { Length: >= 32 } value ? value : throw new InvalidOperationException("TICKET_QR_SECRET must have at least 32 characters");
+
+    public static string Token(long ticketId) => Convert.ToHexString(HMACSHA256.HashData(
+        Encoding.UTF8.GetBytes(Secret), Encoding.UTF8.GetBytes($"ticket:{ticketId}"))).ToLowerInvariant();
+    public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+
+    public async Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message)
+    {
+        if (message.Source != "booking" || message.Type != "booking.confirmed") return;
+        var payload = message.Payload;
+        var bookingId = long.Parse(payload.GetProperty("booking_id").ToString(), CultureInfo.InvariantCulture);
+        var userId = long.Parse(payload.GetProperty("user_id").ToString(), CultureInfo.InvariantCulture);
+        var tripId = long.Parse(payload.GetProperty("trip_id").ToString(), CultureInfo.InvariantCulture);
+        var items = payload.GetProperty("items");
+        if (bookingId != message.AggregateId || bookingId < 1 || userId < 1 || tripId < 1
+            || items.ValueKind != System.Text.Json.JsonValueKind.Array || items.GetArrayLength() is < 1 or > 4)
+            throw new InvalidOperationException("Invalid confirmed booking event");
+        foreach (var item in items.EnumerateArray())
+        {
+            var itemId = long.Parse(item.GetProperty("booking_item_id").ToString(), CultureInfo.InvariantCulture);
+            var seatCode = item.GetProperty("seat_code").GetString()!;
+            if (itemId < 1 || string.IsNullOrWhiteSpace(seatCode) || seatCode.Length > 20)
+                throw new InvalidOperationException("Invalid booking item in confirmed event");
+            await using var insert = new NpgsqlCommand("""
+                INSERT INTO tickets(booking_id,booking_item_id,user_id,trip_id,seat_code)
+                VALUES (@booking,@item,@user,@trip,@seat)
+                ON CONFLICT (booking_item_id) DO NOTHING RETURNING id
+                """, connection, transaction);
+            insert.Parameters.AddWithValue("booking", bookingId);
+            insert.Parameters.AddWithValue("item", itemId);
+            insert.Parameters.AddWithValue("user", userId);
+            insert.Parameters.AddWithValue("trip", tripId);
+            insert.Parameters.AddWithValue("seat", seatCode);
+            var created = await insert.ExecuteScalarAsync();
+            if (created is long ticketId)
+            {
+                await using var setHash = new NpgsqlCommand("UPDATE tickets SET qr_token_hash=@hash WHERE id=@id", connection, transaction);
+                setHash.Parameters.AddWithValue("hash", Hash(Token(ticketId)));
+                setHash.Parameters.AddWithValue("id", ticketId);
+                await setHash.ExecuteNonQueryAsync();
+                await OutboxInfrastructure.EnqueueAsync(connection, transaction, "ticket", "ticket.issued", ticketId,
+                    new { ticket_id = ticketId, booking_id = bookingId, booking_item_id = itemId,
+                        user_id = userId, trip_id = tripId, seat_code = seatCode });
+            }
+            else
+            {
+                await using var prior = new NpgsqlCommand("""
+                    SELECT booking_id,user_id,trip_id,seat_code FROM tickets WHERE booking_item_id=@item
+                    """, connection, transaction);
+                prior.Parameters.AddWithValue("item", itemId);
+                await using var reader = await prior.ExecuteReaderAsync();
+                if (!await reader.ReadAsync() || reader.GetInt64(0) != bookingId || reader.GetInt64(1) != userId
+                    || reader.GetInt64(2) != tripId || reader.GetString(3) != seatCode)
+                    throw new InvalidOperationException("Booking item was already ticketed with different identity");
+            }
+        }
+    }
+}

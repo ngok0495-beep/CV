@@ -4,6 +4,7 @@ using Npgsql;
 
 var app = ApiHost.Create(args, "booking", enableBearer: true, configureBuilder: builder =>
 {
+    BrokerTransport.Add(builder.Services, "booking", consume: true);
     var tripAddress = Environment.GetEnvironmentVariable("TRIP_GRPC_URL")
         ?? throw new InvalidOperationException("TRIP_GRPC_URL is required");
     builder.Services.AddGrpcClient<SeatReservation.SeatReservationClient>(options => options.Address = new Uri(tripAddress));
@@ -32,6 +33,7 @@ ApiHost.MapResource(app, new ResourceDefinition("booking_items", ["booking_id", 
     ["booking_id", "seat_code", "price", "passenger_name", "passenger_phone"], ReadOnly: !legacyWrites));
 await BookingSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 await OutboxInfrastructure.InitializeAsync(app);
+await BookingTicketBackfill.EnqueueAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 if (!legacyWrites) BookingCommands.Map(app);
 app.Run();
 

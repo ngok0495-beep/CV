@@ -6,7 +6,19 @@ using MailKit.Security;
 using MimeKit;
 using Npgsql;
 
-var app = ApiHost.Create(args, "notification");
+var app = ApiHost.Create(args, "notification", configureBuilder: builder =>
+{
+    BrokerTransport.Add(builder.Services, "notification", consume: true);
+    builder.Services.AddSingleton<IOutboxBusinessHandler, NotificationTicketInbox>();
+    builder.Services.AddHostedService<NotificationDeliveryWorker>();
+    builder.Services.AddHttpClient("user-profile", client =>
+    {
+        client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("USER_SERVICE_URL")
+            ?? throw new InvalidOperationException("USER_SERVICE_URL is required"));
+        client.Timeout = TimeSpan.FromSeconds(4);
+    });
+});
+await NotificationTicketSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 ApiHost.MapResource(app, new ResourceDefinition("notifications", ["channel", "recipient", "subject", "body"], ["channel", "recipient", "body"], ReadOnly: true));
 
 app.MapPost("/notifications", SendNotification);

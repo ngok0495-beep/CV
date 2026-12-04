@@ -164,6 +164,19 @@ public sealed class BookingPaymentReconciler(NpgsqlDataSource db, SeatReservatio
             saga.Parameters.AddWithValue("id", item.BookingId);
             await saga.ExecuteNonQueryAsync(token);
             await OutboxInfrastructure.EnqueueAsync(connection, transaction, "booking", "bookings.upserted", item.BookingId, rows[0]);
+            if (next == "CONFIRMED")
+            {
+                await using var items = new NpgsqlCommand("""
+                    SELECT id AS booking_item_id,seat_code,price FROM booking_items
+                    WHERE booking_id=@booking ORDER BY id
+                    """, connection, transaction);
+                items.Parameters.AddWithValue("booking", item.BookingId);
+                var confirmedItems = await ApiHost.ReadRows(items);
+                if (confirmedItems.Count == 0) throw new InvalidOperationException("Confirmed booking has no items");
+                await OutboxInfrastructure.EnqueueAsync(connection, transaction, "booking", "booking.confirmed",
+                    item.BookingId, new { booking_id = item.BookingId, user_id = rows[0]["user_id"],
+                        trip_id = rows[0]["trip_id"], items = confirmedItems });
+            }
         }
         await transaction.CommitAsync(token);
     }

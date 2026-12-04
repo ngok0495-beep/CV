@@ -11,7 +11,7 @@ using NpgsqlTypes;
 namespace Bus.Api;
 
 public sealed record OutboxEnvelope(Guid Id, string Source, string Type, long AggregateId, DateTimeOffset OccurredAt, JsonElement Payload);
-public sealed record OutboxSettings(string Source, string[] Targets);
+public sealed record OutboxSettings(string Source, string[] Targets, string[] BrokerTypes);
 public interface IOutboxBusinessHandler
 {
     Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message);
@@ -22,10 +22,13 @@ public static class OutboxInfrastructure
     public static void AddServices(IServiceCollection services, string source, string connectionString)
     {
         services.AddSingleton(NpgsqlDataSource.Create(connectionString));
+        var brokerTypes = (Environment.GetEnvironmentVariable("OUTBOX_BROKER_TYPES") ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         services.AddSingleton(new OutboxSettings(source, (Environment.GetEnvironmentVariable("OUTBOX_TARGETS") ?? "")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), brokerTypes));
         services.AddHttpClient("outbox", client => client.Timeout = TimeSpan.FromSeconds(5));
         services.AddHostedService<OutboxPublisher>();
+        if (brokerTypes.Length > 0) services.AddHostedService<BrokerOutboxPublisher>();
     }
 
     public static async Task InitializeAsync(WebApplication app)
@@ -193,11 +196,13 @@ public sealed class OutboxPublisher(NpgsqlDataSource db, OutboxSettings settings
             WHERE id IN (
                 SELECT id FROM outbox_events
                 WHERE delivered_at IS NULL AND next_attempt_at <= now()
+                  AND NOT (event_type = ANY(@broker_types))
                   AND (locked_until IS NULL OR locked_until < now())
                 ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED
             )
             RETURNING id, source, event_type, aggregate_id, created_at, payload::text, attempts
             """);
+        claim.Parameters.AddWithValue("broker_types", settings.BrokerTypes);
         var batch = new List<(OutboxEnvelope Message, int Attempts)>();
         await using (var reader = await claim.ExecuteReaderAsync(cancellationToken))
             while (await reader.ReadAsync(cancellationToken))

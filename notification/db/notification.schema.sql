@@ -11,3 +11,12 @@ CREATE TABLE notifications (
 );
 
 CREATE INDEX notifications_status_created_idx ON notifications (status, created_at);
+CREATE TABLE delivery_jobs (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event_id UUID NOT NULL UNIQUE, ticket_id BIGINT NOT NULL UNIQUE,
+    user_id BIGINT NOT NULL, booking_id BIGINT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','SENT','FAILED')),
+    attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    error_message TEXT, sent_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX delivery_jobs_pending_idx ON delivery_jobs(next_attempt_at) WHERE status='PENDING';
