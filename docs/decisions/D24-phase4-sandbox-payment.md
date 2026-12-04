@@ -1,6 +1,6 @@
 # D24: Phase 4 sandbox payment and Booking compensation
 
-Status: implementation under verification, 2026-12-04.
+Status: accepted for Phase 4 on 2026-12-04, with [CI run 47381048059](https://github.com/ngok0495-beep/CV/actions/runs/47381048059).
 
 Payment owns payment attempts, signed provider events and refunds. The demo uses a **mock hosted checkout** and does not collect card details or claim integration with a real provider. `MOCK_PAYMENT_SECRET` is generated outside Git, must have at least 32 characters and signs webhook payloads as HMAC-SHA256 over `<unix timestamp>.<raw JSON body>`. Payment checks the signature, a five-minute timestamp window, transaction identity, amount and `VND` currency. The checkout token is a secret-derived opaque value; only its SHA-256 hash is stored. One checkout is permitted per booking. Business events use `payment.succeeded`, `payment.failed` and `payment.refunded` so startup backfill of legacy `payments.upserted` references cannot trigger a new Saga effect.
 
