@@ -1,6 +1,6 @@
 # D23: Điều phối giữ ghế trong Phase 3
 
-Trạng thái: áp dụng cục bộ cho Phase 3, chờ bằng chứng CI và nghiệm thu. Không thay đổi D04.
+Trạng thái: chấp nhận cho Phase 3 sau [CI run 47376550577](https://github.com/ngok0495-beep/CV/actions/runs/47376550577). Không thay đổi D04.
 
 Booking ghi booking `PENDING_HOLD`, saga state, request payload và idempotency key trong cùng PostgreSQL transaction. Sau commit, Booking gọi gRPC `HoldSeats` với operation ID đã lưu. Trip sở hữu ghế và khóa các hàng `trip_seats` trong một transaction; cả nhóm ghế được giữ hoặc toàn bộ giao dịch rollback. Trip lưu `seat_holds.operation_id` unique và request hash để lời gọi lặp trả cùng hold, lời gọi cùng ID khác nội dung bị từ chối. Booking ghi items, tổng tiền, `AWAITING_PAYMENT` và outbox trong cùng transaction chỉ sau khi nhận hold hợp lệ.
 
