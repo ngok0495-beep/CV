@@ -1,6 +1,6 @@
-# Phase 0 audit (open)
+# Phase 0 audit (accepted)
 
-Date: 2026-12-04. Sources: `BusBooking_Technical_Specification.md` (v6.0), `BusBooking_Implementation_Plan.md` (v6.1), and the repository source. The table immediately below is historical baseline evidence; the current recheck follows it. This is not a completed phase.
+Date: 2026-12-04. Sources: `BusBooking_Technical_Specification.md` (v6.0), `BusBooking_Implementation_Plan.md` (v6.1), and the repository source. The table immediately below is historical baseline evidence; the final acceptance evidence is in the current recheck and CI sections below.
 
 ## Evidence
 
@@ -96,7 +96,7 @@ At this first recheck, Phase 0 remained open because CI and runtime/package deci
 | Security advisory check | `scripts/check-nuget-vulnerabilities.mjs` scanned the solution, Gateway, Contracts, and Messaging compatibility project including transitive NuGet dependencies; 0 advisories reported. `npm audit --omit=dev` reported 0 production advisories. Both checks are in the CI workflow; this is an advisory snapshot, not a future guarantee. |
 | Messaging compatibility integration | Separate .NET 10 Docker test image connected to PostgreSQL 16 via EF Core/Npgsql and to RabbitMQ 4.1 via MassTransit 8.5.12, published and consumed one probe message on a dedicated queue, and compiled PostgreSQL EF bus outbox registration: 1/1 test passed. No business publisher started, no service migration or schema change. Saga/outbox/inbox crash/idempotency behavior is not claimed from this probe. |
 | Compose after upgrade | `docker compose --env-file .env.demo -f compose.demo.yml up -d --build` passed without `down -v`; 12/12 containers running, PostgreSQL/RabbitMQ/Redis healthy. Auth container reports ASP.NET/.NET runtime 10.0.15. Ingress smoke 8/8 passed; private integration verified 7 DB health endpoints, Gateway REST register/login/me/locations/own profile, user-list 403, and Trip -> Catalog gRPC snapshot. Catalog route count rose from 5 to 6 after the test, confirming the existing demo volume retained its data. The earlier restore rehearsal database still has its snapshot row. |
-| Git comparison | Local `main` is unborn (`No commits yet`), with no remote; all local files are untracked. Official GitHub `main` head is `ce6a8e7` and has 4 commits. A clone under ignored `.repo-git/remote-audit` found 70 remote tracked files: 21 byte-identical, 49 changed locally, none missing; 55 local files are new. A review branch `phase0/dotnet10` was created in the clone with HEAD still `ce6a8e7`; no commit/push. `.env.demo`, demo credentials, `node_modules`, build output and the clone are ignored. |
+| Git comparison | Local `main` is unborn (`No commits yet`), with no remote; all local files are untracked. Official GitHub `main` was `ce6a8e7` with 4 commits. A clone under ignored `.repo-git/remote-audit` found 70 remote tracked files: 21 byte-identical, 49 changed locally, none missing; 55 local files were new. After user approval, branch `phase0/dotnet10` was committed as `5797839` and pushed from the clone without rewriting remote history. `.env.demo`, demo credentials, `node_modules`, build output and the clone are ignored. Staged content matched none of the generated demo secret values. |
 
 ## Current Phase 0 checklist
 
@@ -104,10 +104,17 @@ At this first recheck, Phase 0 remained open because CI and runtime/package deci
 - [x] MassTransit 8.5.12 Apache-2.0 version/license/dependency/advisory review and PostgreSQL/RabbitMQ compatibility test passed in isolation.
 - [x] Existing volumes retained; .NET 10 Compose, REST, gRPC, infrastructure health and smoke tests passed locally.
 - [x] Git local/remote history and secret ignore rules inspected; safe integration path prepared for review.
-- [ ] CI build/test/Compose pass on GitHub with a recorded run URL. No commit/push has been made because user confirmation is required.
+- [x] CI build/test/Compose pass on GitHub, with [run 47299084957](https://github.com/ngok0495-beep/CV/actions/runs/47299084957) recorded below.
 
-**Phase 0 remains open.** The remaining acceptance evidence is a successful GitHub Actions run after a user-approved commit/push. No Phase 1 work has started. The 20-user target remains a Phase 14 test, not a Phase 0 claim.
+**Phase 0 acceptance criteria passed.** No Phase 1 work has started; Phase 1 requires separate user confirmation. The 20-user target remains a Phase 14 test, not a Phase 0 claim.
 
 ## Safe Git handoff proposal
 
-The local repository has an unborn `main` and cannot be fast-forwarded onto the remote's committed `main` as-is. Keep it untouched. Use the separate clone at `.repo-git/remote-audit`, whose `phase0/dotnet10` branch starts from official `main` commit `ce6a8e7`; copy only nonignored source files, review the diff and secret exclusions, then request the user's explicit approval before committing and pushing that branch. Prefer a pull request into `main` after CI passes. Do not force push, reset history, or push directly from the unborn local repository. Record the GitHub Actions run URL and results in this audit before closing Phase 0.
+The local repository has an unborn `main` and remains untouched. The separate clone at `.repo-git/remote-audit` holds branch `phase0/dotnet10`, based on official `main` commit `ce6a8e7`. The user approved commit/push; commit `5797839` was pushed to that branch without force push, reset or history deletion. A pull request into `main` is the safe next Git integration step; no merge or Phase 1 work is implied by Phase 0 acceptance.
+
+## GitHub Actions acceptance evidence (2026-12-04)
+
+- [Run 47299084957](https://github.com/ngok0495-beep/CV/actions/runs/47299084957), branch `phase0/dotnet10`, commit `5797839dd9d10be8f8b11e688098f58fc57526eb`: `success`, completed 08:39:10 UTC; job `build-and-contracts` passed every step.
+- CI restored and built the solution, Gateway, proto contracts and Messaging compatibility project with 0 build errors; 4/4 architecture tests passed. NuGet advisory scan passed, Angular build and tests passed, and production npm audit reported 0 vulnerabilities.
+- CI generated temporary secrets, validated Compose syntax, started the demo stack, passed ingress smoke and private REST/gRPC integration, and passed the MassTransit v8 PostgreSQL/RabbitMQ compatibility test (1/1). The final `docker compose down` step passed without `-v`, preserving volumes.
+- The run included a nonblocking GitHub annotation that `actions/checkout@v4`, `actions/setup-dotnet@v4` and `actions/setup-node@v4` target deprecated Node.js 20 on the runner. It did not affect test results; update those action majors in a separately reviewed maintenance change.

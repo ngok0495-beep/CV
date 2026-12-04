@@ -13,7 +13,7 @@ Saga, transactional outbox, inbox chống trùng và idempotency vẫn là hợp
 - `MassTransit`/`MassTransit.RabbitMQ`/`MassTransit.EntityFrameworkCore` 8.5.12 đều có nhóm dependency `net10.0` trong `.nuspec`; EF integration yêu cầu `Microsoft.EntityFrameworkCore.Relational >= 10.0.0`, RabbitMQ transport yêu cầu `RabbitMQ.Client >= 7.2.2`.
 - Project `tests/Messaging.Compatibility.Tests` khóa MassTransit 8.5.12, Npgsql EF provider 10.0.4 và dùng EF Core 10.0.15. Restore/build .NET 10 đạt.
 - Test trong container .NET 10 kết nối PostgreSQL 16 và RabbitMQ 4.1, khởi động bus, publish/consume một message thử trên queue riêng và biên dịch cấu hình EF bus outbox cho PostgreSQL; 1/1 test đạt. Test này không chạy publisher nghiệp vụ và không kiểm chứng fault recovery của outbox/inbox.
-- `dotnet list ... package --vulnerable --include-transitive` không báo advisory cho project kiểm tra theo nguồn NuGet tại ngày kiểm tra. Cần quét lại trong CI và trước khi triển khai thật.
+- `dotnet list ... package --vulnerable --include-transitive` không báo advisory cho project kiểm tra theo nguồn NuGet tại ngày kiểm tra. Bước quét lại trong [CI run 47299084957](https://github.com/ngok0495-beep/CV/actions/runs/47299084957) cũng đạt; cần quét lại trước khi triển khai thật.
 
 ## Giấy phép và giới hạn hỗ trợ
 

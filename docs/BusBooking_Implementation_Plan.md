@@ -120,7 +120,7 @@ cloudflared tunnel --url http://localhost:8080
 
 ## 20.6. Checklist bàn giao V6
 
-- [x] Phase 0 local: audit Compose, network, port, Nginx local và ADR D20–D22; bằng chứng tại `audits/phase-0.md`. Phase 0 tổng thể vẫn mở đến khi có CI pass và xử lý runtime .NET 9 hết hỗ trợ.
+- [x] Phase 0: audit Compose, network, port, Nginx và ADR D20–D22; .NET 10 LTS đã thay .NET 9; CI build/test/Compose đạt trên nhánh `phase0/dotnet10`. Bằng chứng tại `audits/phase-0.md` và [GitHub Actions run 47299084957](https://github.com/ngok0495-beep/CV/actions/runs/47299084957). Phase 1 chờ xác nhận riêng.
 - [ ] Phase 14: kiểm tra không thể truy cập DB, broker, gRPC, metrics, /internal và console từ public URL; test CSRF, authorization, rate limit và secret scan.
 - [ ] Phase 14: k6 20 VU trong 15 phút, test 100 request tranh ghế local, báo cáo tài nguyên và kết quả thật.
 - [ ] Phase 15: chạy tunnel, E2E 4 role qua HTTPS, SignalR WebSocket/reconnect, GPS Simulation và sandbox/mock webhook.
@@ -141,5 +141,5 @@ Nguồn lịch sử: Master Plan V6 FINAL, repository https://github.com/ngok049
 
 - Runtime: SDK .NET 10.0.404 (`global.json`), `net10.0`, ASP.NET Core/EF Core 10.0.15 và Npgsql 10.0.4 thay cho .NET 9 đã hết hỗ trợ. Tất cả service hiện có, shared, Gateway, proto và test project đã restore/build cục bộ. Không đổi schema hoặc xóa database/migration.
 - Messaging: chốt MassTransit 8.5.12 Apache-2.0 cho `MassTransit.RabbitMQ` và `MassTransit.EntityFrameworkCore` theo D04. Project kiểm tra độc lập đã kết nối PostgreSQL/RabbitMQ và publish/consume message thử. Chưa tích hợp publisher nghiệp vụ, Saga hay outbox/inbox MassTransit vào service; các bài fault/idempotency thuộc phase triển khai tương ứng.
-- Docker Compose: 12 container demo chạy trên .NET 10 với volume giữ nguyên; Nginx ingress, REST và gRPC mẫu đạt smoke/integration test cục bộ. CI đã có workflow build/test/Compose, nhưng chưa có lần chạy GitHub Actions vì working copy chưa liên kết lịch sử remote và chưa được phép commit/push.
-- Phase 0 chỉ đóng sau khi GitHub Actions chạy thành công và có bằng chứng đầy đủ trong audit. Không tự chuyển sang Phase 1. Các mục tiêu 15 microservices + Gateway, 4 role, SignalR, GPS Simulation, Cloudflare Tunnel miễn phí, 20 người dùng đồng thời và roadmap Phase 0–15 giữ nguyên; không đặt giới hạn số tuần.
+- Docker Compose: 12 container demo chạy trên .NET 10 với volume giữ nguyên; Nginx ingress, REST và gRPC mẫu đạt smoke/integration test cục bộ. Sau khi được phê duyệt commit/push, [GitHub Actions run 47299084957](https://github.com/ngok0495-beep/CV/actions/runs/47299084957) trên commit `5797839` đạt toàn bộ bước build/test/Compose và bài kiểm tra MassTransit v8 với PostgreSQL/RabbitMQ.
+- Phase 0 đã đạt tiêu chí nghiệm thu, có bằng chứng chi tiết trong `audits/phase-0.md`. Không tự chuyển sang Phase 1. Các mục tiêu 15 microservices + Gateway, 4 role, SignalR, GPS Simulation, Cloudflare Tunnel miễn phí, 20 người dùng đồng thời và roadmap Phase 0–15 giữ nguyên; không đặt giới hạn số tuần.
