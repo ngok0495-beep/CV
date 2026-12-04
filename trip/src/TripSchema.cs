@@ -22,6 +22,26 @@ public static class TripSchema
             ALTER TABLE trips ADD COLUMN IF NOT EXISTS bus_version BIGINT;
             ALTER TABLE trips ADD COLUMN IF NOT EXISTS snapshot_at TIMESTAMPTZ;
             ALTER TABLE trips ADD COLUMN IF NOT EXISTS snapshot_backfill_attempted_at TIMESTAMPTZ;
+            CREATE TABLE IF NOT EXISTS seat_holds (
+                id UUID PRIMARY KEY,
+                operation_id UUID NOT NULL UNIQUE,
+                booking_id BIGINT NOT NULL UNIQUE,
+                trip_id BIGINT NOT NULL REFERENCES trips(id),
+                request_hash CHAR(64) NOT NULL,
+                status VARCHAR(20) NOT NULL CHECK (status IN ('ACTIVE','RELEASED','EXPIRED','COMMITTED')),
+                total_vnd BIGINT NOT NULL CHECK (total_vnd >= 0),
+                expires_at TIMESTAMPTZ NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS seat_hold_items (
+                hold_id UUID NOT NULL REFERENCES seat_holds(id),
+                seat_code VARCHAR(20) NOT NULL,
+                price_vnd BIGINT NOT NULL CHECK (price_vnd >= 0),
+                PRIMARY KEY (hold_id, seat_code)
+            );
+            ALTER TABLE trip_seats ADD COLUMN IF NOT EXISTS hold_id UUID REFERENCES seat_holds(id);
+            CREATE INDEX IF NOT EXISTS seat_holds_expiry_idx ON seat_holds(expires_at) WHERE status='ACTIVE';
+            CREATE INDEX IF NOT EXISTS trip_seats_hold_idx ON trip_seats(hold_id) WHERE hold_id IS NOT NULL;
             CREATE INDEX IF NOT EXISTS trips_city_departure_idx ON trips (lower(origin_city), lower(destination_city), departure_time) WHERE status = 'SCHEDULED';
             CREATE EXTENSION IF NOT EXISTS btree_gist;
             DO $$ BEGIN

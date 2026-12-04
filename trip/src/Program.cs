@@ -1,10 +1,18 @@
 using Bus.Api;
 using BusBooking.Contracts.Catalog.V1;
 using Grpc.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Npgsql;
 
 var app = ApiHost.Create(args, "trip", enableBearer: true, configureBuilder: builder =>
 {
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.ListenAnyIP(3000, listen => listen.Protocols = HttpProtocols.Http1);
+        options.ListenAnyIP(int.Parse(Environment.GetEnvironmentVariable("GRPC_PORT") ?? "50052"),
+            listen => listen.Protocols = HttpProtocols.Http2);
+    });
+    builder.Services.AddGrpc();
     var catalogAddress = Environment.GetEnvironmentVariable("CATALOG_GRPC_URL")
         ?? throw new InvalidOperationException("CATALOG_GRPC_URL is required");
     builder.Services.AddGrpcClient<RouteQuery.RouteQueryClient>(options => options.Address = new Uri(catalogAddress));
@@ -15,6 +23,7 @@ var app = ApiHost.Create(args, "trip", enableBearer: true, configureBuilder: bui
         client.Timeout = TimeSpan.FromSeconds(3);
     });
     builder.Services.AddHostedService<TripSnapshotBackfill>();
+    builder.Services.AddHostedService<SeatHoldExpiry>();
 });
 var legacyTripWrites = Environment.GetEnvironmentVariable("LEGACY_TRIP_WRITES") == "true";
 ApiHost.MapResource(app, new ResourceDefinition("trips", ["route_id", "bus_id", "departure_time", "arrival_time", "base_price", "status"], ["route_id", "bus_id", "departure_time", "arrival_time", "base_price"], ReadOnly: !legacyTripWrites, AllowBearerRead: true,
@@ -23,6 +32,7 @@ ApiHost.MapResource(app, new ResourceDefinition("trip_seats", ["trip_id", "seat_
 await TripSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 await OutboxInfrastructure.InitializeAsync(app);
 TripEndpoints.Map(app);
+app.MapGrpcService<SeatReservationGrpcService>();
 app.MapGet("/internal/grpc/routes/{id}", async Task<IResult> (HttpRequest request, string id,
     RouteQuery.RouteQueryClient client, CancellationToken cancellationToken) =>
 {

@@ -61,7 +61,7 @@ public sealed class IngressBoundaryTests
             {
                 var normalized = reference.Replace('\\', '/');
                 Assert.True(normalized.Contains("shared/Bus.Api", StringComparison.OrdinalIgnoreCase) ||
-                    ((service == "catalog" || service == "trip") && normalized.Contains("contracts/BusBooking.Contracts", StringComparison.OrdinalIgnoreCase)),
+                    ((service == "catalog" || service == "trip" || service == "booking") && normalized.Contains("contracts/BusBooking.Contracts", StringComparison.OrdinalIgnoreCase)),
                     $"Unexpected project dependency: {service} -> {normalized}");
             });
         }

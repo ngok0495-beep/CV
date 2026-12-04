@@ -1,9 +1,29 @@
 using Bus.Api;
+using BusBooking.Contracts.Trip.V1;
+using Npgsql;
 
-var app = ApiHost.Create(args, "booking");
-ApiHost.MapResource(app, new ResourceDefinition("bookings", ["user_id", "trip_id", "total_amount", "status", "hold_expires_at"], ["user_id", "trip_id", "total_amount", "hold_expires_at"],
+var app = ApiHost.Create(args, "booking", enableBearer: true, configureBuilder: builder =>
+{
+    var tripAddress = Environment.GetEnvironmentVariable("TRIP_GRPC_URL")
+        ?? throw new InvalidOperationException("TRIP_GRPC_URL is required");
+    builder.Services.AddGrpcClient<SeatReservation.SeatReservationClient>(options => options.Address = new Uri(tripAddress));
+    var authUrl = Environment.GetEnvironmentVariable("AUTH_SERVICE_URL")
+        ?? throw new InvalidOperationException("AUTH_SERVICE_URL is required");
+    builder.Services.AddHttpClient("auth-session", client =>
+    {
+        client.BaseAddress = new Uri(authUrl);
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
+    builder.Services.AddHostedService<BookingHoldReconciler>();
+});
+var legacyWrites = Environment.GetEnvironmentVariable("LEGACY_BOOKING_WRITES") == "true";
+ApiHost.MapResource(app, new ResourceDefinition("bookings", ["user_id", "trip_id", "total_amount", "status", "hold_expires_at"],
+    ["user_id", "trip_id", "total_amount", "hold_expires_at"], ReadOnly: !legacyWrites,
     References: [new ReferenceRule("user_id", "user", "user_profiles"), new ReferenceRule("trip_id", "trip", "trips")], PublishEvent: true));
-ApiHost.MapResource(app, new ResourceDefinition("booking_items", ["booking_id", "seat_code", "price", "passenger_name", "passenger_phone"], ["booking_id", "seat_code", "price", "passenger_name", "passenger_phone"]));
+ApiHost.MapResource(app, new ResourceDefinition("booking_items", ["booking_id", "seat_code", "price", "passenger_name", "passenger_phone"],
+    ["booking_id", "seat_code", "price", "passenger_name", "passenger_phone"], ReadOnly: !legacyWrites));
+await BookingSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 await OutboxInfrastructure.InitializeAsync(app);
+if (!legacyWrites) BookingCommands.Map(app);
 app.Run();
 

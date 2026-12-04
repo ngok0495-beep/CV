@@ -121,6 +121,7 @@ services:
       CATALOG_GRPC_URL: http://catalog-api:50051
       AUTH_SERVICE_URL: http://auth-api:3000
       LEGACY_TRIP_WRITES: "false"
+      GRPC_PORT: 50052
     depends_on:
       postgres: {condition: service_healthy}
     networks: [backend]
@@ -132,6 +133,12 @@ services:
       DATABASE_URL: Host=postgres;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
       OUTBOX_TARGETS: http://payment-api:3000/internal/events
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      TRIP_GRPC_URL: http://trip-api:50052
+      LEGACY_BOOKING_WRITES: "false"
     depends_on:
       postgres: {condition: service_healthy}
     networks: [backend]

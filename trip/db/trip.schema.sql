@@ -32,6 +32,27 @@ CREATE TABLE trip_seats (
     CONSTRAINT trip_seats_trip_code_unique UNIQUE (trip_id, seat_code)
 );
 
+CREATE TABLE seat_holds (
+    id UUID PRIMARY KEY,
+    operation_id UUID NOT NULL UNIQUE,
+    booking_id BIGINT NOT NULL UNIQUE,
+    trip_id BIGINT NOT NULL REFERENCES trips(id),
+    request_hash CHAR(64) NOT NULL,
+    status VARCHAR(20) NOT NULL CHECK (status IN ('ACTIVE','RELEASED','EXPIRED','COMMITTED')),
+    total_vnd BIGINT NOT NULL CHECK (total_vnd >= 0),
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE seat_hold_items (
+    hold_id UUID NOT NULL REFERENCES seat_holds(id),
+    seat_code VARCHAR(20) NOT NULL,
+    price_vnd BIGINT NOT NULL CHECK (price_vnd >= 0),
+    PRIMARY KEY (hold_id, seat_code)
+);
+ALTER TABLE trip_seats ADD COLUMN hold_id UUID REFERENCES seat_holds(id);
+CREATE INDEX seat_holds_expiry_idx ON seat_holds(expires_at) WHERE status='ACTIVE';
+CREATE INDEX trip_seats_hold_idx ON trip_seats(hold_id) WHERE hold_id IS NOT NULL;
+
 CREATE INDEX trips_route_departure_idx ON trips (route_id, departure_time);
 CREATE INDEX trips_bus_departure_idx ON trips (bus_id, departure_time);
 CREATE EXTENSION IF NOT EXISTS btree_gist;

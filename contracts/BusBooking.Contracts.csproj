@@ -9,5 +9,6 @@
     <PackageReference Include="Grpc.Core.Api" Version="2.85.0" />
     <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="All" />
     <Protobuf Include="grpc/catalog/v1/route_query.proto" GrpcServices="Both" />
+    <Protobuf Include="grpc/trip/v1/seat_reservation.proto" GrpcServices="Both" />
   </ItemGroup>
 </Project>
