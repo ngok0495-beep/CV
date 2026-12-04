@@ -4,6 +4,7 @@
     <ProjectReference Include="../shared/Bus.Api/Bus.Api.csproj" />
     <ProjectReference Include="../contracts/BusBooking.Contracts.csproj" />
     <PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
+    <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
   </ItemGroup>
 </Project>
 

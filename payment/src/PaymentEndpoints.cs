@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bus.Api;
+using BusBooking.Contracts.Booking.V1;
+using Grpc.Core;
 using Npgsql;
 
 public static class PaymentEndpoints
@@ -41,12 +43,31 @@ public static class PaymentEndpoints
         app.MapGet("/payments/{id:long}", GetPayment);
     }
 
-    private static async Task<IResult> CreateCheckout(HttpRequest request, CheckoutRequest input, NpgsqlDataSource db)
+    private static async Task<IResult> CreateCheckout(HttpRequest request, CheckoutRequest input, NpgsqlDataSource db,
+        BookingQuery.BookingQueryClient booking)
     {
         if (!ApiHost.Authorized(request)) return Results.Unauthorized();
         if (input.BookingId < 1 || input.ActorId < 1 || input.AmountVnd <= 0
             || input.AmountVnd != decimal.Truncate(input.AmountVnd) || input.HoldExpiresAt <= DateTime.UtcNow)
             return Results.BadRequest(new { error = "Invalid checkout request" });
+        BookingSnapshotReply snapshot;
+        try
+        {
+            snapshot = await booking.GetPayableBookingAsync(new GetPayableBookingRequest
+            {
+                BookingId = input.BookingId, ActorId = input.ActorId
+            }, new Metadata { { "x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY")! } },
+                deadline: DateTime.UtcNow.AddSeconds(4), cancellationToken: request.HttpContext.RequestAborted);
+        }
+        catch (RpcException error) when (error.StatusCode is StatusCode.NotFound or StatusCode.PermissionDenied or StatusCode.FailedPrecondition)
+        { return Results.Conflict(new { error = "Booking is not payable" }); }
+        catch (RpcException error) when (error.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded)
+        { return Results.StatusCode(503); }
+        if (snapshot.AmountVnd != decimal.ToInt64(input.AmountVnd)
+            || !DateTime.TryParse(snapshot.HoldExpiresAtUtc, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var verifiedExpiry)
+            || verifiedExpiry != input.HoldExpiresAt.ToUniversalTime())
+            return Results.Conflict(new { error = "Checkout amount or hold expiry changed" });
         var token = Token(input.BookingId);
         await using var connection = await db.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();

@@ -1,9 +1,14 @@
 using Bus.Api;
+using BusBooking.Contracts.Booking.V1;
 using Npgsql;
 
 var app = ApiHost.Create(args, "ticket", enableBearer: true, configureBuilder: builder =>
 {
     BrokerTransport.Add(builder.Services, "ticket", consume: true);
+    builder.Services.AddGrpcClient<BookingQuery.BookingQueryClient>(options => options.Address = new Uri(
+        Environment.GetEnvironmentVariable("BOOKING_GRPC_URL")
+        ?? throw new InvalidOperationException("BOOKING_GRPC_URL is required")));
+    builder.Services.AddHostedService<TicketSnapshotVerifier>();
     var authUrl = Environment.GetEnvironmentVariable("AUTH_SERVICE_URL")
         ?? throw new InvalidOperationException("AUTH_SERVICE_URL is required");
     builder.Services.AddHttpClient("auth-session", client =>

@@ -249,6 +249,16 @@ jobs:
           printf '%s\n' "$confirmed"
           ticket_id=$(printf '%s\n' "$confirmed" | sed -n 's/^PHASE5_TICKET_ID=//p')
           test -n "$ticket_id"
+          docker build --progress quiet -f tests/BookingGrpc.Probe/Dockerfile -t phase5-booking-grpc .
+          docker run --rm --network phase0_ci_backend --env INTERNAL_API_KEY \
+            --env BOOKING_ID="$booking_id" phase5-booking-grpc
+          for attempt in $(seq 1 20); do
+            verified=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d ticket_db -qAtc \
+              "SELECT booking_verified_at IS NOT NULL FROM tickets WHERE id=$ticket_id")
+            if [ "$verified" = t ]; then break; fi
+            sleep 2
+          done
+          test "$verified" = t
           test "$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d ticket_db -qAtc \
             "SELECT count(*) FROM tickets WHERE booking_id=$booking_id")" = 1
           test "$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d ticket_db -qAtc \
@@ -298,7 +308,7 @@ jobs:
           docker compose -f compose.demo.yml stop rabbitmq
           export MODE=pay-only BOOKING_ID="$booking_id"
           docker run --rm --network phase0_ci_backend \
-            --env PHASE5_EMAIL --env PHASE5_PASSWORD --env MODE --env BOOKING_ID \
+            --env INTERNAL_API_KEY --env PHASE5_EMAIL --env PHASE5_PASSWORD --env MODE --env BOOKING_ID \
             --mount "type=bind,src=$PWD/scripts/integration-phase5.mjs,dst=/check.mjs,readonly" \
             node:22-alpine node /check.mjs
           test "$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d booking_db -qAtc \
@@ -331,7 +341,7 @@ jobs:
           docker kill "$(docker compose -f compose.demo.yml ps -q ticket-api)"
           export MODE=pay-only BOOKING_ID="$booking_id"
           docker run --rm --network phase0_ci_backend \
-            --env PHASE5_EMAIL --env PHASE5_PASSWORD --env MODE --env BOOKING_ID \
+            --env INTERNAL_API_KEY --env PHASE5_EMAIL --env PHASE5_PASSWORD --env MODE --env BOOKING_ID \
             --mount "type=bind,src=$PWD/scripts/integration-phase5.mjs,dst=/check.mjs,readonly" \
             node:22-alpine node /check.mjs
           for attempt in $(seq 1 20); do

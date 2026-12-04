@@ -14,6 +14,7 @@ public static class TicketSchema
                     CHECK (status IN ('ISSUED','CHECKED_IN','VOIDED')),
                 issued_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
+            ALTER TABLE tickets ADD COLUMN IF NOT EXISTS booking_verified_at TIMESTAMPTZ;
             CREATE INDEX IF NOT EXISTS tickets_user_issued_idx ON tickets(user_id,issued_at DESC);
             CREATE INDEX IF NOT EXISTS tickets_booking_idx ON tickets(booking_id);
             """);

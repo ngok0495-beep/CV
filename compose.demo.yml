@@ -145,6 +145,7 @@ services:
       AUTH_SERVICE_URL: http://auth-api:3000
       TRIP_GRPC_URL: http://trip-api:50052
       PAYMENT_SERVICE_URL: http://payment-api:3000
+      GRPC_PORT: 50053
       LEGACY_BOOKING_WRITES: "false"
     depends_on:
       postgres: {condition: service_healthy}
@@ -161,6 +162,7 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       MOCK_PAYMENT_SECRET: ${MOCK_PAYMENT_SECRET:?Set MOCK_PAYMENT_SECRET}
       AUTH_SERVICE_URL: http://auth-api:3000
+      BOOKING_GRPC_URL: http://booking-api:50053
       OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://notification-api:3000/internal/events
       OUTBOX_BROKER_TYPES: payment.succeeded,payment.failed,payment.refunded
       RABBITMQ_HOST: rabbitmq
@@ -199,6 +201,7 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       TICKET_QR_SECRET: ${TICKET_QR_SECRET:?Set TICKET_QR_SECRET}
       AUTH_SERVICE_URL: http://auth-api:3000
+      BOOKING_GRPC_URL: http://booking-api:50053
       OUTBOX_TARGETS: http://notification-api:3000/internal/events
       OUTBOX_BROKER_TYPES: ticket.issued
       RABBITMQ_HOST: rabbitmq

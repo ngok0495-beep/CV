@@ -26,6 +26,7 @@ Không giới hạn số tuần; tiến độ phụ thuộc vào kết quả ngh
 | Phase 3 | Booking, hold (Trip) | 100 request tranh ghế, chỉ 1 hold hợp lệ; test RPC idempotency |
 | Phase 4 | Payment, Saga, outbox (Booking) | Checkout sandbox, webhook trùng/muộn, bù trừ |
 | Phase 5 | Ticket, Notification (Payment) | QR, phát hành idempotent, E2E V1 |
+
 | Phase 6 | Fleet (Catalog) | CRUD xe, bảo trì, chuyển ownership xe/sơ đồ |
 | Phase 7 | Driver, Employee (Auth) | Provisioning, giấy phép, ca trực, tenant policies |
 | Phase 8 | Dispatch (Fleet, Driver, Trip) | Phân công chống chồng lịch; test concurrent và gRPC Fleet/Driver |
@@ -36,6 +37,8 @@ Không giới hạn số tuần; tiến độ phụ thuộc vào kết quả ngh
 | Phase 13 | Audit, Admin dashboard | Audit tập trung, lọc dữ liệu, truy vết correlation |
 | Phase 14 | Hardening, fault/load test | Bảo mật, DLQ/replay, backup/restore, k6 20 VU, gRPC fault/contract test, kiểm tra cô lập port |
 | Phase 15 | Release V3 | E2E 4 role, Cloudflare Quick Tunnel HTTPS, README, demo, CI/CD, kiểm tra SignalR qua tunnel |
+
+Ghi chú triển khai Phase 5: Booking phục vụ `GetPayableBooking` và `GetBookingSnapshot` qua gRPC V1 riêng trong mạng nội bộ. Payment xác thực snapshot trước checkout; Ticket đối chiếu vé sau khi nhận `booking.confirmed`. Audit Phase 5 chỉ được chốt sau khi CI chạy lại toàn bộ E2E, replay và fault recovery.
 
 Phase 0: không tự sửa hàng loạt source; audit Program.cs, csproj, schema, Compose và FE; chốt API contract, Auth/User và provisioning 4 role. Mỗi PR có migration, test và cập nhật checklist. Không đánh dấu hoàn thành dựa trên tài liệu này.
 

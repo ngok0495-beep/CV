@@ -15,3 +15,10 @@ Before migration, Booking and Notification `pg_dump -Fc` archives were copied to
 - [ ] CI repeats the RabbitMQ business-stream broker outage, Ticket crash and five-event replay tests. The Phase 0 compatibility probe alone does not satisfy this criterion.
 
 Phase 5 is not accepted yet. D25 records the ticket identity and notification delivery choices.
+
+## Booking gRPC and CI rerun
+
+- [x] Booking gRPC V1 serves `GetPayableBooking` and `GetBookingSnapshot` on private HTTP/2 port 50053. Payment checks owner, amount, status and hold expiry before checkout; Ticket retries snapshot verification and stores `booking_verified_at`. The local .NET 10 solution build passed with zero warnings/errors, three Compose images rebuilt, and `BookingGrpc.Probe` passed snapshot, non-payable and invalid-key checks for confirmed booking 839. Ticket 12 has a non-null verification timestamp.
+- [ ] CI must prove a positive checkout through Payment's gRPC client and Ticket snapshot verification.
+
+CI run 47449788412 failed in the Phase 5 fault script after QR, replay, Mailpit and RabbitMQ replay checks passed. The `pay-only` Node container lacked `INTERNAL_API_KEY`, so the script's required-env assertion stopped the test before the broker outage was assessed. Both `pay-only` invocations now pass the key. A new CI run is required for acceptance.

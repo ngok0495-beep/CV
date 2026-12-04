@@ -1,9 +1,17 @@
 using Bus.Api;
 using BusBooking.Contracts.Trip.V1;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Npgsql;
 
 var app = ApiHost.Create(args, "booking", enableBearer: true, configureBuilder: builder =>
 {
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.ListenAnyIP(3000, listen => listen.Protocols = HttpProtocols.Http1);
+        options.ListenAnyIP(int.Parse(Environment.GetEnvironmentVariable("GRPC_PORT") ?? "50053"),
+            listen => listen.Protocols = HttpProtocols.Http2);
+    });
+    builder.Services.AddGrpc();
     BrokerTransport.Add(builder.Services, "booking", consume: true);
     var tripAddress = Environment.GetEnvironmentVariable("TRIP_GRPC_URL")
         ?? throw new InvalidOperationException("TRIP_GRPC_URL is required");
@@ -35,5 +43,6 @@ await BookingSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>
 await OutboxInfrastructure.InitializeAsync(app);
 await BookingTicketBackfill.EnqueueAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 if (!legacyWrites) BookingCommands.Map(app);
+app.MapGrpcService<BookingQueryGrpcService>();
 app.Run();
 
