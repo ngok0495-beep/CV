@@ -7,6 +7,7 @@ Scope: Fleet owns vehicles, seat layouts and maintenance; Trip reads Fleet snaps
 - Phase 5 source commit `49e7728` passed [CI run 47451609153](https://github.com/ngok0495-beep/CV/actions/runs/47451609153); acceptance audit commit `df96a5d` is the Phase 6 branch base.
 - Before Phase 6 migration, PostgreSQL custom archives were copied to ignored `.repo-git/backups/phase6-catalog-before.dump` (26,419 bytes) and `phase6-trip-before.dump` (30,847 bytes). `pg_restore -l` read both archives. Existing Catalog has 19 buses, 53 seat templates and 19 operators. No database or volume was removed.
 - A new Fleet database and service role were created with a randomly generated password in ignored `.env.demo`. Fleet imported 19 vehicles and 53 seats from Catalog into one transaction; its checkpoint records `19:53`. Existing IDs were preserved. Catalog has no duplicate seat positions and all 19 legacy buses had complete declared layouts before import.
+- Local ordered MD5 aggregates of the six vehicle fields and six seat-layout fields matched between Catalog and Fleet for all imported IDs (`vehicle_hash_equal=True`, `seat_hash_equal=True`). New Fleet vehicles have IDs above the imported range.
 
 ## Acceptance checklist
 
@@ -18,3 +19,9 @@ Scope: Fleet owns vehicles, seat layouts and maintenance; Trip reads Fleet snaps
 - [ ] GitHub Actions passes Phase 0–6 regression, migration reconciliation and fault tests. Audit records exact CI run before accepting Phase 6.
 
 Phase 6 remains open.
+
+## CI investigation
+
+[CI run 47454693645](https://github.com/ngok0495-beep/CV/actions/runs/47454693645) passed build, Compose migration fixture and the Phase 2 new-trip script, then failed its legacy Trip snapshot backfill assertion. The worker still fetched vehicle snapshots from Catalog even though new vehicles are created in Fleet. The worker now calls Fleet using the stored trip interval; a full CI rerun is required. This failed run is not acceptance evidence.
+
+Local verification after the fix: a legacy Trip row (ID 32) without snapshot fields was inserted using an existing route and imported vehicle. The Trip worker filled origin/destination, route version, vehicle version and `snapshot_at`; the SQL predicate for all fields returned `t`. The solution rebuilt with zero warnings/errors.

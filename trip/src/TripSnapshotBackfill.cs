@@ -1,10 +1,12 @@
 using System.Globalization;
 using Bus.Api;
 using BusBooking.Contracts.Catalog.V1;
+using BusBooking.Contracts.Fleet.V1;
 using Grpc.Core;
 using Npgsql;
 
 public sealed class TripSnapshotBackfill(NpgsqlDataSource db, RouteQuery.RouteQueryClient catalog,
+    VehicleQuery.VehicleQueryClient fleet,
     ILogger<TripSnapshotBackfill> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -22,14 +24,15 @@ public sealed class TripSnapshotBackfill(NpgsqlDataSource db, RouteQuery.RouteQu
     private async Task ProcessBatch(CancellationToken cancellationToken)
     {
         await using var select = db.CreateCommand("""
-            SELECT id, route_id, bus_id FROM trips WHERE origin_city IS NULL
+            SELECT id, route_id, bus_id, departure_time, arrival_time FROM trips WHERE origin_city IS NULL
               AND (snapshot_backfill_attempted_at IS NULL OR snapshot_backfill_attempted_at < now() - interval '5 minutes')
             ORDER BY id LIMIT 20
             """);
-        var pending = new List<(long Id, long RouteId, long BusId)>();
+        var pending = new List<(long Id, long RouteId, long BusId, DateTime Departure, DateTime Arrival)>();
         await using (var reader = await select.ExecuteReaderAsync(cancellationToken))
             while (await reader.ReadAsync(cancellationToken))
-                pending.Add((reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2)));
+                pending.Add((reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2),
+                    reader.GetDateTime(3), reader.GetDateTime(4)));
 
         foreach (var item in pending)
         {
@@ -43,7 +46,12 @@ public sealed class TripSnapshotBackfill(NpgsqlDataSource db, RouteQuery.RouteQu
                 var metadata = new Metadata { { "x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY")! } };
                 var route = await catalog.GetRouteSnapshotAsync(new GetRouteSnapshotRequest { RouteId = item.RouteId.ToString(CultureInfo.InvariantCulture) },
                     metadata, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: cancellationToken);
-                var bus = await catalog.GetBusSnapshotAsync(new GetBusSnapshotRequest { BusId = item.BusId.ToString(CultureInfo.InvariantCulture) },
+                var bus = await fleet.GetVehicleSnapshotAsync(new GetVehicleSnapshotRequest
+                {
+                    VehicleId = item.BusId,
+                    DepartureAtUtc = item.Departure.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                    ArrivalAtUtc = item.Arrival.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)
+                },
                     metadata, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: cancellationToken);
                 await using var connection = await db.OpenConnectionAsync(cancellationToken);
                 await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -62,7 +70,7 @@ public sealed class TripSnapshotBackfill(NpgsqlDataSource db, RouteQuery.RouteQu
                 update.Parameters.AddWithValue("distance", decimal.Parse(route.DistanceKm, CultureInfo.InvariantCulture));
                 update.Parameters.AddWithValue("duration", route.DurationMinutes);
                 update.Parameters.AddWithValue("route_version", route.Version);
-                update.Parameters.AddWithValue("operator_id", long.Parse(bus.OperatorId, CultureInfo.InvariantCulture));
+                update.Parameters.AddWithValue("operator_id", bus.OperatorId);
                 update.Parameters.AddWithValue("plate", bus.PlateNumber);
                 update.Parameters.AddWithValue("bus_version", bus.Version);
                 var rows = await ApiHost.ReadRows(update);
@@ -70,10 +78,10 @@ public sealed class TripSnapshotBackfill(NpgsqlDataSource db, RouteQuery.RouteQu
                     await OutboxInfrastructure.EnqueueAsync(connection, transaction, "trip", "trips.upserted", item.Id, rows[0]);
                 await transaction.CommitAsync(cancellationToken);
             }
-            catch (RpcException error) when (error.StatusCode is StatusCode.NotFound or StatusCode.Unavailable or StatusCode.DeadlineExceeded)
-            { logger.LogWarning("Cannot backfill trip {TripId}: Catalog status {Status}", item.Id, error.StatusCode); }
+            catch (RpcException error) when (error.StatusCode is StatusCode.NotFound or StatusCode.FailedPrecondition or StatusCode.Unavailable or StatusCode.DeadlineExceeded)
+            { logger.LogWarning("Cannot backfill trip {TripId}: route or Fleet status {Status}", item.Id, error.StatusCode); }
             catch (Exception error) when (error is FormatException or OverflowException)
-            { logger.LogWarning("Cannot backfill trip {TripId}: invalid Catalog snapshot", item.Id); }
+            { logger.LogWarning("Cannot backfill trip {TripId}: invalid route or Fleet snapshot", item.Id); }
         }
     }
 }

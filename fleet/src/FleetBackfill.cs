@@ -43,8 +43,10 @@ public static class FleetBackfill
             await insert.ExecuteNonQueryAsync();
         }
         await using (var sequences = new NpgsqlCommand("""
-            SELECT setval(pg_get_serial_sequence('vehicles','id'), GREATEST(COALESCE((SELECT max(id) FROM vehicles),0),1),true);
-            SELECT setval(pg_get_serial_sequence('seat_layouts','id'), GREATEST(COALESCE((SELECT max(id) FROM seat_layouts),0),1),true);
+            SELECT setval(pg_get_serial_sequence('vehicles','id'), COALESCE((SELECT max(id) FROM vehicles),1),
+                EXISTS(SELECT 1 FROM vehicles));
+            SELECT setval(pg_get_serial_sequence('seat_layouts','id'), COALESCE((SELECT max(id) FROM seat_layouts),1),
+                EXISTS(SELECT 1 FROM seat_layouts));
             """, connection, transaction)) await sequences.ExecuteNonQueryAsync();
         await using (var checkpoint = new NpgsqlCommand("""
             INSERT INTO fleet_migration_state(name,vehicle_count,seat_count) VALUES ('catalog-v1',@vehicles,@seats)
