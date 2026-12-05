@@ -21,6 +21,7 @@ var app = ApiHost.Create(args, "dispatch", true, builder =>
     builder.Services.AddSingleton<IOutboxBusinessHandler, DispatchTripInbox>();
     builder.Services.AddHttpClient("auth-session", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("AUTH_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
     builder.Services.AddHttpClient("driver-scope", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("DRIVER_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
+    builder.Services.AddHttpClient("employee-scope", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("EMPLOYEE_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
     builder.Services.AddGrpcClient<TripQuery.TripQueryClient>(o => o.Address = new Uri(Environment.GetEnvironmentVariable("TRIP_GRPC_URL")!));
     builder.Services.AddGrpcClient<VehicleQuery.VehicleQueryClient>(o => o.Address = new Uri(Environment.GetEnvironmentVariable("FLEET_GRPC_URL")!));
     builder.Services.AddGrpcClient<DriverEligibility.DriverEligibilityClient>(o => o.Address = new Uri(Environment.GetEnvironmentVariable("DRIVER_GRPC_URL")!));
@@ -122,6 +123,18 @@ app.MapGet("/drivers/me/assignments", async Task<IResult> (HttpRequest request, 
     if (operatorId is null) return Results.Ok(Array.Empty<object>());
     await using var cmd = store.CreateCommand("SELECT id,trip_id,operator_id,vehicle_id,driver_id,starts_at,ends_at,status FROM trip_assignments WHERE driver_id=@id AND operator_id=@op AND status IN ('ASSIGNED','ACCEPTED') ORDER BY starts_at LIMIT 100");
     cmd.Parameters.AddWithValue("id", StaffAccess.AccountId(request)); cmd.Parameters.AddWithValue("op", operatorId.Value);
+    return Results.Ok(await ApiHost.ReadRows(cmd));
+});
+app.MapGet("/employee/dispatch", async Task<IResult> (HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource store) =>
+{
+    var error = await StaffAccess.RequireAsync(request, clients, "EMPLOYEE"); if (error is not null) return error;
+    var (operatorId, _, scopeError) = await EmployeeOperatorScope.GetAsync(request, clients);
+    if (scopeError is not null) return scopeError;
+    await using var cmd = store.CreateCommand("""
+        SELECT id,trip_id,vehicle_id,driver_id,starts_at,ends_at,status FROM trip_assignments
+        WHERE operator_id=@operator AND status IN ('ASSIGNED','ACCEPTED') ORDER BY starts_at LIMIT 100
+        """);
+    cmd.Parameters.AddWithValue("operator", operatorId!.Value);
     return Results.Ok(await ApiHost.ReadRows(cmd));
 });
 app.MapPost("/assignments/{id:long}/accept", async Task<IResult> (long id, HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource store) =>

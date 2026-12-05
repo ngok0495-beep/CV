@@ -1,0 +1,11 @@
+# D30: Employee counter sale, attendance and ticket check-in
+
+Status: Implemented in Phase 10; acceptance requires a green full CI run.
+
+Employee owns shifts and attendance in `employee_db`. Clock-in/out lock the shift row, preserve one attendance record per shift, record actor and UTC timestamps, and reject out-of-order transitions. The private scope endpoint returns the current operator and an active, clocked-in shift only to services holding the internal API key. Each public Employee operation also verifies the live Auth session; operator changes revoke access to prior data.
+
+Booking owns counter bookings and cancellation requests. A counter booking records both the customer `user_id` and `created_by_employee_id`, plus the operator. It uses the existing Trip hold, server price, Booking Saga, sandbox Payment checkout, and Ticket issuance. Employee creation has a separate idempotency operation from customer booking. Employee requests to cancel a confirmed counter booking are stored as `PENDING_REVIEW` only after checking trip state and Ticket check-in; no Employee endpoint executes a refund or changes the booking state. This preserves the established cancellation/refund policy boundary.
+
+Ticket owns the boarding session and check-in record. An Employee may open/close boarding for a current-operator trip only during an active shift and the allowed departure window. Check-in verifies the Employee scope, Trip boarding state, the durable open boarding session, signed QR token hash, confirmed Booking projection, ticket state and trip ownership. A shared lock on the boarding row serializes close against scans; a ticket row lock and unique check-in record make concurrent scans one-effect. The record and `ticket.checked_in` outbox event commit with the ticket state. Same-key replay by the same Employee returns the prior result; a different key returns conflict.
+
+The Employee shift report composes current Booking sales and Ticket check-in counts through key-protected private endpoints. It is a scoped operational view, not the Phase 12 Reporting projection or an accounting ledger. The Angular dashboard uses allowlisted Gateway routes and does not expose internal keys or QR secrets. See [Phase 10 audit](../audits/phase-10.md).

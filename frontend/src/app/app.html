@@ -1,10 +1,52 @@
-<header><strong>BusBooking</strong><span>Trang điều hành tài xế</span>@if (token) { <button type="button" (click)="logout()">Đăng xuất</button> }</header>
+<header><strong>BusBooking</strong><span>Điều hành chuyến xe</span>@if (token) { <button type="button" (click)="logout()">Đăng xuất</button> }</header>
 <main>
   @if (!token) {
-    <section class="card login"><h1>Đăng nhập tài xế</h1>
+    <section class="card login"><h1>Đăng nhập</h1>
       <form (ngSubmit)="login()"><label>Email<input type="email" name="email" [(ngModel)]="email" required autocomplete="username"></label>
         <label>Mật khẩu<input type="password" name="password" [(ngModel)]="password" required autocomplete="current-password"></label>
         <button type="submit" [disabled]="busy">Đăng nhập</button></form>
+    </section>
+  } @else if (role === 'EMPLOYEE') {
+    <div class="heading"><h1>Bảng điều khiển nhân viên</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <div class="layout"><section class="card"><h2>Ca trực</h2>
+      @for (shift of employeeShifts; track shift.id) {
+        <button class="assignment" type="button" (click)="chooseShift(shift)" [class.active]="selectedShiftId === +shift.id">
+          <strong>Ca #{{ shift.id }}</strong><span>{{ shift.starts_at | date:'short' }} – {{ shift.ends_at | date:'short' }}</span><small>{{ shift.status }}</small>
+        </button>
+      } @empty { <p>Chưa có ca trực.</p> }
+      <div class="actions"><button type="button" (click)="clock('clock-in')" [disabled]="busy || !selectedShiftId">Vào ca</button>
+        <button type="button" class="secondary" (click)="clock('clock-out')" [disabled]="busy || !selectedShiftId">Kết thúc ca</button></div>
+      <button type="button" (click)="loadShiftReport()" [disabled]="busy || !selectedShiftId">Xem báo cáo ca</button>
+      @if (shiftReport) { <pre class="report">{{ shiftReport | json }}</pre> }
+    </section>
+    <section class="card"><h2>Chuyến của nhà xe</h2>
+      @for (trip of employeeTrips; track trip.id) {
+        <button class="assignment" type="button" (click)="chooseEmployeeTrip(trip)" [class.active]="employeeTripId === +trip.id">
+          <strong>#{{ trip.id }} · {{ trip.origin_city }} → {{ trip.destination_city }}</strong>
+          <span>{{ trip.departure_time | date:'medium' }}</span><small>{{ trip.status }}</small>
+        </button>
+      } @empty { <p>Chưa có chuyến.</p> }
+      <div class="actions"><button type="button" (click)="boarding('open')" [disabled]="busy || !employeeTripId">Mở boarding</button>
+        <button type="button" class="secondary" (click)="boarding('close')" [disabled]="busy || !employeeTripId">Đóng boarding</button></div>
+      <h3>Bán vé tại quầy</h3><form (ngSubmit)="sell()">
+        <label>Mã khách hàng<input name="customerUserId" type="number" min="1" [(ngModel)]="customerUserId" required></label>
+        <label>Ghế<input name="seatCode" [(ngModel)]="seatCode" required></label>
+        <label>Tên hành khách<input name="passengerName" [(ngModel)]="passengerName" required></label>
+        <label>Điện thoại<input name="passengerPhone" [(ngModel)]="passengerPhone" required></label>
+        <button type="submit" [disabled]="busy || !employeeTripId">Giữ ghế và tạo thanh toán</button></form>
+      @if (checkoutUrl) { <p><a [href]="checkoutUrl" target="_blank" rel="noopener noreferrer">Mở trang thanh toán sandbox</a></p> }
+      <h3>Quét mã vé</h3><form (ngSubmit)="checkIn()">
+        <label>Nội dung QR<input name="qrPayload" [(ngModel)]="qrPayload" required autocomplete="off"></label>
+        <button type="submit" [disabled]="busy || !employeeTripId">Check-in</button></form>
+    </section></div>
+    <section class="card below"><h2>Đơn bán tại quầy</h2>
+      <ul>@for (booking of counterBookings; track booking.id) {
+        <li>Đơn #{{ booking.id }} · Chuyến #{{ booking.trip_id }} · {{ booking.status }} · {{ booking.total_amount }} VND</li>
+      } @empty { <li>Chưa có đơn.</li> }</ul>
+      <h3>Yêu cầu hủy để xem xét</h3><form (ngSubmit)="requestCancellation()" class="inline-form">
+        <label>Mã đơn<input name="cancelBookingId" type="number" min="1" [(ngModel)]="cancelBookingId" required></label>
+        <label>Lý do<input name="cancelReason" [(ngModel)]="cancelReason" required></label>
+        <button type="submit" [disabled]="busy">Gửi yêu cầu</button></form>
     </section>
   } @else {
     <div class="heading"><h1>Lịch chuyến</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>

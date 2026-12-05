@@ -7,10 +7,14 @@ var app = ApiHost.Create(args, "employee", true, builder =>
     builder.Services.AddSingleton<IOutboxBusinessHandler, EmployeeProfileInbox>();
     builder.Services.AddHttpClient("auth-session", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("AUTH_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
     builder.Services.AddHttpClient("catalog", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("CATALOG_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
+    builder.Services.AddHttpClient("booking-report", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("BOOKING_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
+    builder.Services.AddHttpClient("ticket-report", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("TICKET_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
 });
 var db = app.Services.GetRequiredService<NpgsqlDataSource>();
 await using (var schema = db.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "db", "employee.schema.sql")))) await schema.ExecuteNonQueryAsync();
 await OutboxInfrastructure.InitializeAsync(app);
+EmployeeAttendanceEndpoints.Map(app);
+EmployeeShiftReports.Map(app);
 
 app.MapGet("/employees/me", async Task<IResult> (HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource store) =>
 {

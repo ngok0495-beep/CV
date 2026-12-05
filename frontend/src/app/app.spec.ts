@@ -14,11 +14,11 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render the Driver sign-in form', () => {
+  it('should render the sign-in form', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Đăng nhập tài xế');
+    expect(compiled.querySelector('h1')?.textContent).toContain('Đăng nhập');
     expect(compiled.querySelector('input[type="password"]')).toBeTruthy();
   });
 });

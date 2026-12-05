@@ -16,6 +16,7 @@ var app = ApiHost.Create(args, "booking", enableBearer: true, configureBuilder: 
     var tripAddress = Environment.GetEnvironmentVariable("TRIP_GRPC_URL")
         ?? throw new InvalidOperationException("TRIP_GRPC_URL is required");
     builder.Services.AddGrpcClient<SeatReservation.SeatReservationClient>(options => options.Address = new Uri(tripAddress));
+    builder.Services.AddGrpcClient<TripQuery.TripQueryClient>(options => options.Address = new Uri(tripAddress));
     var authUrl = Environment.GetEnvironmentVariable("AUTH_SERVICE_URL")
         ?? throw new InvalidOperationException("AUTH_SERVICE_URL is required");
     builder.Services.AddHttpClient("auth-session", client =>
@@ -28,6 +29,21 @@ var app = ApiHost.Create(args, "booking", enableBearer: true, configureBuilder: 
         client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("PAYMENT_SERVICE_URL")
             ?? throw new InvalidOperationException("PAYMENT_SERVICE_URL is required"));
         client.Timeout = TimeSpan.FromSeconds(5);
+    });
+    builder.Services.AddHttpClient("employee-scope", client =>
+    {
+        client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("EMPLOYEE_SERVICE_URL") ?? throw new InvalidOperationException("EMPLOYEE_SERVICE_URL is required"));
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
+    builder.Services.AddHttpClient("user-lookup", client =>
+    {
+        client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("USER_SERVICE_URL") ?? throw new InvalidOperationException("USER_SERVICE_URL is required"));
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
+    builder.Services.AddHttpClient("ticket-status", client =>
+    {
+        client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("TICKET_SERVICE_URL") ?? throw new InvalidOperationException("TICKET_SERVICE_URL is required"));
+        client.Timeout = TimeSpan.FromSeconds(3);
     });
     builder.Services.AddHostedService<BookingHoldReconciler>();
     builder.Services.AddSingleton<IOutboxBusinessHandler, BookingPaymentInbox>();

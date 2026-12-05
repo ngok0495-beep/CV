@@ -20,4 +20,8 @@ button:disabled { opacity: .55; cursor: wait; } button.secondary, header button 
 .assignment span, .hint { color: #536b79; } .assignment small { font-weight: 700; }
 ul { padding-left: 1.2rem; } li { margin: .45rem 0; }
 .message { background: #e4f3fa; border-left: 4px solid #075e8d; padding: .8rem; }
+.below { margin-top: 1rem; }
+.inline-form { grid-template-columns: minmax(100px, 180px) minmax(180px, 1fr) auto; align-items: end; }
+.report { white-space: pre-wrap; overflow-wrap: anywhere; padding: .75rem; background: #f5f9fc; border-radius: 7px; }
+@media (max-width: 700px) { .inline-form { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } header { flex-wrap: wrap; } }

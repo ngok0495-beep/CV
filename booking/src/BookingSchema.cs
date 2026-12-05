@@ -15,6 +15,22 @@ public static class BookingSchema
             ALTER TABLE bookings DROP CONSTRAINT IF EXISTS bookings_status_check;
             ALTER TABLE bookings ADD CONSTRAINT bookings_status_check CHECK (status IN ('PENDING', 'PENDING_HOLD', 'AWAITING_PAYMENT', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'REFUND_PENDING', 'REFUNDED'));
             ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_id BIGINT;
+            ALTER TABLE bookings ADD COLUMN IF NOT EXISTS created_by_employee_id BIGINT;
+            ALTER TABLE bookings ADD COLUMN IF NOT EXISTS operator_id BIGINT;
+            CREATE INDEX IF NOT EXISTS bookings_counter_operator_idx ON bookings(operator_id,created_at DESC)
+                WHERE created_by_employee_id IS NOT NULL;
+            CREATE TABLE IF NOT EXISTS booking_cancel_requests (
+                id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                booking_id BIGINT NOT NULL REFERENCES bookings(id),
+                employee_id BIGINT NOT NULL, operator_id BIGINT NOT NULL,
+                reason VARCHAR(500) NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'PENDING_REVIEW'
+                    CHECK (status IN ('PENDING_REVIEW','APPROVED','REJECTED')),
+                idempotency_key UUID NOT NULL UNIQUE, request_hash CHAR(64) NOT NULL,
+                requested_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS booking_cancel_requests_booking_idx ON booking_cancel_requests(booking_id,requested_at DESC);
+            CREATE UNIQUE INDEX IF NOT EXISTS booking_cancel_requests_pending_unique ON booking_cancel_requests(booking_id)
+                WHERE status='PENDING_REVIEW';
             CREATE TABLE IF NOT EXISTS booking_saga_states (
                 booking_id BIGINT PRIMARY KEY REFERENCES bookings(id), operation_id UUID NOT NULL UNIQUE,
                 request_payload JSONB NOT NULL DEFAULT '{}'::jsonb,

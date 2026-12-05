@@ -33,3 +33,12 @@ DO $$ BEGIN
     END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS shifts_operator_time_idx ON shifts(operator_id,starts_at);
+CREATE TABLE IF NOT EXISTS attendances (
+    shift_id BIGINT PRIMARY KEY REFERENCES shifts(id),
+    employee_id BIGINT NOT NULL REFERENCES employees(id),
+    operator_id BIGINT NOT NULL,
+    clock_in_at TIMESTAMPTZ NOT NULL,
+    clock_out_at TIMESTAMPTZ,
+    CHECK (clock_out_at IS NULL OR clock_out_at >= clock_in_at)
+);
+CREATE INDEX IF NOT EXISTS attendances_employee_open_idx ON attendances(employee_id) WHERE clock_out_at IS NULL;

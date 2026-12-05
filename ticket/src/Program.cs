@@ -27,10 +27,16 @@ var app = ApiHost.Create(args, "ticket", enableBearer: true, configureBuilder: b
         client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("DRIVER_SERVICE_URL") ?? throw new InvalidOperationException("DRIVER_SERVICE_URL is required"));
         client.Timeout = TimeSpan.FromSeconds(3);
     });
+    builder.Services.AddHttpClient("employee-scope", client =>
+    {
+        client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("EMPLOYEE_SERVICE_URL") ?? throw new InvalidOperationException("EMPLOYEE_SERVICE_URL is required"));
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
     builder.Services.AddSingleton<IOutboxBusinessHandler, TicketBookingInbox>();
 });
 await TicketSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 await OutboxInfrastructure.InitializeAsync(app);
 TicketEndpoints.Map(app);
 TicketBoardingEndpoints.Map(app);
+TicketCheckinEndpoints.Map(app);
 app.Run();

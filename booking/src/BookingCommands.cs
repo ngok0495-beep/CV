@@ -21,28 +21,39 @@ public static class BookingCommands
     public sealed record CreateBookingInput(
         [property: JsonPropertyName("trip_id")] long TripId,
         [property: JsonPropertyName("seats")] SeatPassenger[] Seats);
+    public sealed record EmployeeCreateInput(
+        [property: JsonPropertyName("customer_user_id")] long CustomerUserId,
+        [property: JsonPropertyName("trip_id")] long TripId,
+        [property: JsonPropertyName("seats")] SeatPassenger[] Seats);
+    public sealed record CancelRequestInput(string Reason);
 
     public static void Map(WebApplication app)
     {
         app.MapPost("/bookings", Create);
         app.MapGet("/bookings/{id:long}", Get);
         app.MapPost("/bookings/{id:long}/checkout", Checkout);
+        app.MapPost("/employee/bookings", EmployeeCreate);
+        app.MapGet("/employee/bookings", EmployeeList);
+        app.MapGet("/employee/bookings/{id:long}", EmployeeGet);
+        app.MapPost("/employee/bookings/{id:long}/checkout", EmployeeCheckout);
+        app.MapPost("/employee/bookings/{id:long}/cancel-request", EmployeeCancelRequest);
+        app.MapPost("/internal/employee/sales-summary", SalesSummary);
     }
 
     private static async Task<IResult> Create(HttpRequest request, CreateBookingInput input, NpgsqlDataSource db,
         SeatReservation.SeatReservationClient trip, IHttpClientFactory clients)
     {
+        if (!TryActor(request, out var actor))
+            return request.HttpContext.User.Identity?.IsAuthenticated == true ? Results.Forbid() : Results.Challenge();
+        if (!await ServiceSessionValidation.IsActiveAsync(request, clients)) return Results.Challenge();
         await Admission.WaitAsync(request.HttpContext.RequestAborted);
-        try { return await CreateCore(request, input, db, trip, clients); }
+        try { return await CreateCore(request, input, db, trip, actor, actor, "create_booking", null, null); }
         finally { Admission.Release(); }
     }
 
     private static async Task<IResult> CreateCore(HttpRequest request, CreateBookingInput input, NpgsqlDataSource db,
-        SeatReservation.SeatReservationClient trip, IHttpClientFactory clients)
+        SeatReservation.SeatReservationClient trip, long actor, long keyActor, string operation, long? createdBy, long? operatorId)
     {
-        if (!TryActor(request, out var actor))
-            return request.HttpContext.User.Identity?.IsAuthenticated == true ? Results.Forbid() : Results.Challenge();
-        if (!await ServiceSessionValidation.IsActiveAsync(request, clients)) return Results.Challenge();
         var key = request.Headers["Idempotency-Key"].ToString();
         if (key.Length is < 16 or > 128 || key.Any(char.IsWhiteSpace))
             return Results.BadRequest(new { error = "Idempotency-Key must be 16-128 non-space characters" });
@@ -54,7 +65,7 @@ public static class BookingCommands
             return Results.BadRequest(new { error = "Invalid booking request" });
         var ordered = input.Seats.OrderBy(item => item.SeatCode, StringComparer.Ordinal).ToArray();
         var payload = JsonSerializer.Serialize(new CreateBookingInput(input.TripId, ordered));
-        var requestHash = Hash(payload);
+        var requestHash = Hash(createdBy is null ? payload : $"{actor}|{operatorId}|{payload}");
         var keyHash = Hash(key);
         var operationId = Guid.NewGuid();
         long bookingId;
@@ -64,22 +75,25 @@ public static class BookingCommands
         await using (var transaction = await connection.BeginTransactionAsync())
         {
             await using (var insert = new NpgsqlCommand("""
-                INSERT INTO bookings(user_id,trip_id,total_amount,status,hold_operation_id)
-                VALUES (@actor,@trip,0,'PENDING_HOLD',@operation) RETURNING id
+                INSERT INTO bookings(user_id,trip_id,total_amount,status,hold_operation_id,created_by_employee_id,operator_id)
+                VALUES (@actor,@trip,0,'PENDING_HOLD',@operation,@employee,@operator) RETURNING id
                 """, connection, transaction))
             {
                 insert.Parameters.AddWithValue("actor", actor);
                 insert.Parameters.AddWithValue("trip", input.TripId);
                 insert.Parameters.AddWithValue("operation", operationId);
+                insert.Parameters.AddWithValue("employee", (object?)createdBy ?? DBNull.Value);
+                insert.Parameters.AddWithValue("operator", (object?)operatorId ?? DBNull.Value);
                 bookingId = (long)(await insert.ExecuteScalarAsync())!;
             }
             await using (var insert = new NpgsqlCommand("""
                 INSERT INTO idempotency_keys(actor_id,operation,key_hash,request_hash,booking_id)
-                VALUES (@actor,'create_booking',@key,@request,@booking)
+                VALUES (@actor,@operation,@key,@request,@booking)
                 ON CONFLICT DO NOTHING RETURNING booking_id
                 """, connection, transaction))
             {
-                insert.Parameters.AddWithValue("actor", actor);
+                insert.Parameters.AddWithValue("actor", keyActor);
+                insert.Parameters.AddWithValue("operation", operation);
                 insert.Parameters.AddWithValue("key", keyHash);
                 insert.Parameters.AddWithValue("request", requestHash);
                 insert.Parameters.AddWithValue("booking", bookingId);
@@ -88,9 +102,10 @@ public static class BookingCommands
                     await transaction.RollbackAsync();
                     await using var prior = new NpgsqlCommand("""
                         SELECT request_hash,booking_id FROM idempotency_keys
-                        WHERE actor_id=@actor AND operation='create_booking' AND key_hash=@key
+                        WHERE actor_id=@actor AND operation=@operation AND key_hash=@key
                         """, connection);
-                    prior.Parameters.AddWithValue("actor", actor);
+                    prior.Parameters.AddWithValue("actor", keyActor);
+                    prior.Parameters.AddWithValue("operation", operation);
                     prior.Parameters.AddWithValue("key", keyHash);
                     await using var reader = await prior.ExecuteReaderAsync();
                     if (!await reader.ReadAsync()) return Results.StatusCode(503);
@@ -135,6 +150,176 @@ public static class BookingCommands
         if (!TryActor(request, out var actor))
             return request.HttpContext.User.Identity?.IsAuthenticated == true ? Results.Forbid() : Results.Challenge();
         if (!await ServiceSessionValidation.IsActiveAsync(request, clients)) return Results.Challenge();
+        return await CheckoutCore(request, id, actor, db, clients);
+    }
+
+    private static async Task<IResult> EmployeeCreate(HttpRequest request, EmployeeCreateInput input, NpgsqlDataSource db,
+        SeatReservation.SeatReservationClient seats, TripQuery.TripQueryClient trips, IHttpClientFactory clients)
+    {
+        var error = await StaffAccess.RequireAsync(request, clients, "EMPLOYEE"); if (error is not null) return error;
+        if (input.CustomerUserId < 1 || input.TripId < 1) return Results.BadRequest();
+        var (operatorId, shiftId, scopeError) = await EmployeeOperatorScope.GetAsync(request, clients);
+        if (scopeError is not null) return scopeError;
+        if (shiftId is null) return Results.Conflict(new { error = "Employee must be clocked into an active shift" });
+        try
+        {
+            var snapshot = await trips.GetAssignmentTripSnapshotAsync(new() { TripId = input.TripId }, Metadata(),
+                deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: request.HttpContext.RequestAborted);
+            if (snapshot.OperatorId != operatorId) return Results.NotFound();
+            if (snapshot.Status != "SCHEDULED") return Results.Conflict(new { error = "Trip is not open for sale" });
+        }
+        catch (RpcException rpc) when (rpc.StatusCode == StatusCode.NotFound) { return Results.NotFound(); }
+        catch (RpcException rpc) when (rpc.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded) { return Results.StatusCode(503); }
+        using var lookup = new HttpRequestMessage(HttpMethod.Get, $"/users/{input.CustomerUserId}");
+        lookup.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));
+        try
+        {
+            using var response = await clients.CreateClient("user-lookup").SendAsync(lookup, request.HttpContext.RequestAborted);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return Results.Conflict(new { error = "Customer account not found" });
+            if (!response.IsSuccessStatusCode) return Results.StatusCode(503);
+            using var profile = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(request.HttpContext.RequestAborted));
+            if (profile.RootElement.GetProperty("role").GetString() != "USER") return Results.Conflict(new { error = "Customer must be a User" });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { return Results.StatusCode(503); }
+        await Admission.WaitAsync(request.HttpContext.RequestAborted);
+        try { return await CreateCore(request, new CreateBookingInput(input.TripId, input.Seats), db, seats,
+            input.CustomerUserId, StaffAccess.AccountId(request), "employee_create_booking", StaffAccess.AccountId(request), operatorId); }
+        finally { Admission.Release(); }
+    }
+
+    private static async Task<IResult> EmployeeList(HttpRequest request, NpgsqlDataSource db, IHttpClientFactory clients)
+    {
+        var error = await StaffAccess.RequireAsync(request, clients, "EMPLOYEE"); if (error is not null) return error;
+        var (operatorId, _, scopeError) = await EmployeeOperatorScope.GetAsync(request, clients);
+        if (scopeError is not null) return scopeError;
+        await using var command = db.CreateCommand("""
+            SELECT id,user_id,trip_id,total_amount,status,created_by_employee_id,created_at,payment_id
+            FROM bookings WHERE operator_id=@operator AND created_by_employee_id IS NOT NULL
+            ORDER BY created_at DESC LIMIT 100
+            """);
+        command.Parameters.AddWithValue("operator", operatorId!.Value);
+        return Results.Ok(await ApiHost.ReadRows(command));
+    }
+
+    private static async Task<IResult> SalesSummary(EmployeeShiftWindow window, HttpRequest request, NpgsqlDataSource db)
+    {
+        if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+        if (window.ShiftId < 1 || window.EmployeeId < 1 || window.OperatorId < 1 ||
+            window.StartsAt.Offset != TimeSpan.Zero || window.EndsAt.Offset != TimeSpan.Zero || window.EndsAt <= window.StartsAt)
+            return Results.BadRequest();
+        await using var command = db.CreateCommand("""
+            SELECT count(*),count(*) FILTER (WHERE status='CONFIRMED'),
+                coalesce(sum(total_amount) FILTER (WHERE status='CONFIRMED'),0)
+            FROM bookings WHERE created_by_employee_id=@employee AND operator_id=@operator
+              AND created_at>=@start AND created_at<@end
+            """);
+        command.Parameters.AddWithValue("employee", window.EmployeeId);
+        command.Parameters.AddWithValue("operator", window.OperatorId);
+        command.Parameters.AddWithValue("start", window.StartsAt.UtcDateTime);
+        command.Parameters.AddWithValue("end", window.EndsAt.UtcDateTime);
+        await using var reader = await command.ExecuteReaderAsync(); await reader.ReadAsync();
+        return Results.Ok(new { sales_count = reader.GetInt64(0), confirmed_count = reader.GetInt64(1),
+            confirmed_amount_vnd = reader.GetDecimal(2) });
+    }
+
+    private static async Task<IResult> EmployeeGet(long id, HttpRequest request, NpgsqlDataSource db, IHttpClientFactory clients)
+    {
+        var error = await StaffAccess.RequireAsync(request, clients, "EMPLOYEE"); if (error is not null) return error;
+        var (operatorId, _, scopeError) = await EmployeeOperatorScope.GetAsync(request, clients);
+        if (scopeError is not null) return scopeError;
+        bool exists;
+        await using (var command = db.CreateCommand("SELECT id FROM bookings WHERE id=@id AND operator_id=@operator AND created_by_employee_id IS NOT NULL"))
+        {
+            command.Parameters.AddWithValue("id", id); command.Parameters.AddWithValue("operator", operatorId!.Value);
+            exists = await command.ExecuteScalarAsync() is not null;
+        }
+        return exists ? await Response(db, id, created: false) : Results.NotFound();
+    }
+
+    private static async Task<IResult> EmployeeCheckout(long id, HttpRequest request, NpgsqlDataSource db, IHttpClientFactory clients)
+    {
+        var error = await StaffAccess.RequireAsync(request, clients, "EMPLOYEE"); if (error is not null) return error;
+        var (operatorId, shiftId, scopeError) = await EmployeeOperatorScope.GetAsync(request, clients);
+        if (scopeError is not null) return scopeError;
+        if (shiftId is null) return Results.Conflict(new { error = "Employee must be clocked into an active shift" });
+        long? userId;
+        await using (var owner = db.CreateCommand("SELECT user_id FROM bookings WHERE id=@id AND operator_id=@operator AND created_by_employee_id IS NOT NULL"))
+        {
+            owner.Parameters.AddWithValue("id", id); owner.Parameters.AddWithValue("operator", operatorId!.Value);
+            userId = await owner.ExecuteScalarAsync() is long value ? value : null;
+        }
+        return userId is { } ownerId ? await CheckoutCore(request, id, ownerId, db, clients) : Results.NotFound();
+    }
+
+    private static async Task<IResult> EmployeeCancelRequest(long id, CancelRequestInput input, HttpRequest request,
+        NpgsqlDataSource db, TripQuery.TripQueryClient trips, IHttpClientFactory clients)
+    {
+        var error = await StaffAccess.RequireAsync(request, clients, "EMPLOYEE"); if (error is not null) return error;
+        if (id < 1 || !Guid.TryParse(request.Headers["Idempotency-Key"], out var key) || key == Guid.Empty ||
+            string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Trim().Length > 500) return Results.BadRequest();
+        var (operatorId, shiftId, scopeError) = await EmployeeOperatorScope.GetAsync(request, clients);
+        if (scopeError is not null) return scopeError;
+        if (shiftId is null) return Results.Conflict(new { error = "Employee must be clocked into an active shift" });
+        long tripId; string status;
+        await using (var booking = db.CreateCommand("SELECT trip_id,status FROM bookings WHERE id=@id AND operator_id=@operator AND created_by_employee_id IS NOT NULL"))
+        {
+            booking.Parameters.AddWithValue("id", id); booking.Parameters.AddWithValue("operator", operatorId!.Value);
+            await using var reader = await booking.ExecuteReaderAsync();
+            if (!await reader.ReadAsync()) return Results.NotFound();
+            tripId = reader.GetInt64(0); status = reader.GetString(1);
+        }
+        if (status != "CONFIRMED") return Results.Conflict(new { error = "Only confirmed counter bookings can request cancellation" });
+        try
+        {
+            var trip = await trips.GetAssignmentTripSnapshotAsync(new() { TripId = tripId }, Metadata(),
+                deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: request.HttpContext.RequestAborted);
+            if (trip.OperatorId != operatorId || trip.Status != "SCHEDULED")
+                return Results.Conflict(new { error = "Trip is no longer eligible for cancellation" });
+        }
+        catch (RpcException rpc) when (rpc.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded)
+        { return Results.StatusCode(503); }
+        using var check = new HttpRequestMessage(HttpMethod.Get, $"/internal/bookings/{id}/checkin-status");
+        check.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));
+        try
+        {
+            using var response = await clients.CreateClient("ticket-status").SendAsync(check, request.HttpContext.RequestAborted);
+            if (!response.IsSuccessStatusCode) return Results.StatusCode(503);
+            using var payload = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(request.HttpContext.RequestAborted));
+            if (payload.RootElement.GetProperty("any_checked_in").GetBoolean())
+                return Results.Conflict(new { error = "Checked-in tickets cannot be cancelled" });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { return Results.StatusCode(503); }
+        var reason = input.Reason.Trim();
+        var hash = Hash($"{id}|{StaffAccess.AccountId(request)}|{reason}");
+        await using var connection = await db.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var insert = new NpgsqlCommand("""
+            INSERT INTO booking_cancel_requests(booking_id,employee_id,operator_id,reason,idempotency_key,request_hash)
+            VALUES (@booking,@employee,@operator,@reason,@key,@hash)
+            ON CONFLICT DO NOTHING RETURNING id
+            """, connection, transaction);
+        insert.Parameters.AddWithValue("booking", id); insert.Parameters.AddWithValue("employee", StaffAccess.AccountId(request));
+        insert.Parameters.AddWithValue("operator", operatorId!.Value); insert.Parameters.AddWithValue("reason", reason);
+        insert.Parameters.AddWithValue("key", key); insert.Parameters.AddWithValue("hash", hash);
+        if (await insert.ExecuteScalarAsync() is long requestId)
+        {
+            await OutboxInfrastructure.EnqueueAsync(connection, transaction, "booking", "booking.cancel_requested", id,
+                new { request_id = requestId, booking_id = id, employee_id = StaffAccess.AccountId(request), operator_id = operatorId });
+            await transaction.CommitAsync();
+            return Results.Accepted($"/employee/bookings/{id}", new { request_id = requestId, status = "PENDING_REVIEW" });
+        }
+        await using var prior = new NpgsqlCommand("SELECT id,booking_id,employee_id,request_hash FROM booking_cancel_requests WHERE idempotency_key=@key", connection, transaction);
+        prior.Parameters.AddWithValue("key", key);
+        var rows = await ApiHost.ReadRows(prior);
+        return rows.Count == 1 && rows[0]["booking_id"]?.ToString() == id.ToString(CultureInfo.InvariantCulture) &&
+            rows[0]["employee_id"]?.ToString() == StaffAccess.AccountId(request).ToString(CultureInfo.InvariantCulture) &&
+            rows[0]["request_hash"]?.ToString() == hash
+            ? Results.Ok(new { request_id = rows[0]["id"], status = "PENDING_REVIEW" })
+            : Results.Conflict(new { error = "Cancellation request already exists or key reused" });
+    }
+
+    private static async Task<IResult> CheckoutCore(HttpRequest request, long id, long actor, NpgsqlDataSource db, IHttpClientFactory clients)
+    {
         await using var command = db.CreateCommand("SELECT user_id,total_amount,status,hold_expires_at FROM bookings WHERE id=@id");
         command.Parameters.AddWithValue("id", id);
         await using var reader = await command.ExecuteReaderAsync();
@@ -309,7 +494,7 @@ public static class BookingCommands
 
     private static async Task<IResult> Response(NpgsqlDataSource db, long id, bool created)
     {
-        await using var command = db.CreateCommand("SELECT id,user_id,trip_id,total_amount,status,hold_id,hold_expires_at,created_at,version,payment_id FROM bookings WHERE id=@id");
+        await using var command = db.CreateCommand("SELECT id,user_id,trip_id,total_amount,status,hold_id,hold_expires_at,created_at,version,payment_id,created_by_employee_id,operator_id FROM bookings WHERE id=@id");
         command.Parameters.AddWithValue("id", id);
         var rows = await ApiHost.ReadRows(command);
         if (rows.Count == 0) return Results.NotFound();

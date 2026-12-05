@@ -126,3 +126,7 @@ Dispatch owns a separate PostgreSQL database for assignments, resource reservati
 ## Phase 9: Driver dashboard (accepted)
 
 Drivers sign in through the Angular dashboard at `/`, view their current-operator assignments and trip details, accept or decline, read a minimal passenger manifest, report incidents, and move an accepted trip from boarding to departure and completion. Admin opens and closes boarding through Ticket for the Phase 9 prerequisite; Employee check-in is Phase 10 work. Trip requires the durable closed-boarding event before departure. Dispatch releases reservations after decline or completed-trip inbox delivery. See [D29](docs/decisions/D29-driver-trip-lifecycle.md) and [Phase 9 audit](docs/audits/phase-9.md). [CI run 47486505744](https://github.com/ngok0495-beep/CV/actions/runs/47486505744) accepted Phase 9.
+
+## Phase 10: Employee dashboard
+
+Employees sign in through the same Angular page at `/` to view own-operator trips and shifts, clock in/out, sell held seats to a named User through the existing sandbox checkout, open/close boarding and check in issued tickets by QR. Counter bookings keep customer ownership and Employee creator audit fields. Cancellation requests enter `PENDING_REVIEW`; they do not automatically cancel or refund a booking. Shift reports show scoped sales and check-in activity. See [D30](docs/decisions/D30-employee-counter-and-checkin.md) and [Phase 10 audit](docs/audits/phase-10.md) for acceptance status and evidence.

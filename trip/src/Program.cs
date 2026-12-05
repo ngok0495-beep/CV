@@ -35,6 +35,11 @@ var app = ApiHost.Create(args, "trip", enableBearer: true, configureBuilder: bui
         client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("DRIVER_SERVICE_URL") ?? throw new InvalidOperationException("DRIVER_SERVICE_URL is required"));
         client.Timeout = TimeSpan.FromSeconds(3);
     });
+    builder.Services.AddHttpClient("employee-scope", client =>
+    {
+        client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("EMPLOYEE_SERVICE_URL") ?? throw new InvalidOperationException("EMPLOYEE_SERVICE_URL is required"));
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
     builder.Services.AddHostedService<TripSnapshotBackfill>();
     builder.Services.AddHostedService<SeatHoldExpiry>();
 });
@@ -46,6 +51,7 @@ await TripSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>())
 await OutboxInfrastructure.InitializeAsync(app);
 TripEndpoints.Map(app);
 DriverTripEndpoints.Map(app);
+EmployeeTripEndpoints.Map(app);
 app.MapGrpcService<SeatReservationGrpcService>();
 app.MapGrpcService<TripQueryGrpcService>();
 app.MapGet("/internal/grpc/routes/{id}", async Task<IResult> (HttpRequest request, string id,

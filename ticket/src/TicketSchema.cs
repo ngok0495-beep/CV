@@ -21,6 +21,13 @@ public static class TicketSchema
                 trip_id BIGINT PRIMARY KEY, status VARCHAR(10) NOT NULL CHECK (status IN ('OPEN','CLOSED')),
                 opened_at TIMESTAMPTZ NOT NULL, closed_at TIMESTAMPTZ
             );
+            CREATE TABLE IF NOT EXISTS checkin_records (
+                ticket_id BIGINT PRIMARY KEY REFERENCES tickets(id),
+                trip_id BIGINT NOT NULL, employee_id BIGINT NOT NULL, operator_id BIGINT NOT NULL,
+                shift_id BIGINT NOT NULL, idempotency_key UUID NOT NULL UNIQUE,
+                checked_in_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS checkin_records_shift_idx ON checkin_records(shift_id,checked_in_at);
             CREATE INDEX IF NOT EXISTS tickets_user_issued_idx ON tickets(user_id,issued_at DESC);
             CREATE INDEX IF NOT EXISTS tickets_booking_idx ON tickets(booking_id);
             """);
