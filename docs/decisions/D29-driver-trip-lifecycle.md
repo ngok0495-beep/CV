@@ -1,6 +1,6 @@
 # D29: Driver trip lifecycle and boarding barrier
 
-Status: Implemented in Phase 9; acceptance requires a green full CI run.
+Status: Accepted in Phase 9 on 2026-12-05; [CI run 47486505744](https://github.com/ngok0495-beep/CV/actions/runs/47486505744) passed.
 
 Dispatch owns assignments, driver and vehicle interval reservations, and assignment history. A Driver may accept or decline only an own `ASSIGNED` row under a PostgreSQL row lock. Retrying the same action returns the saved state; an opposite or late action returns 409. A decline releases both reservations in the same transaction and permits a new Admin assignment. Dispatch publishes `assignment.accepted` or `assignment.declined` through its transactional outbox. Its private `AssignmentQuery` gRPC contract returns only the current active assignment and requires the internal API key.
 
