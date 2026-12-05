@@ -445,7 +445,7 @@ jobs:
           state_dir=$(mktemp -d)
           export PHASE9_FAULT_STATE=/state/fixture.json
           trap 'docker compose -f compose.demo.yml start trip-api >/dev/null 2>&1 || true; rm -f "$state_dir/fixture.json"; rmdir "$state_dir"' EXIT
-          docker run --rm --network phase0_ci_backend \
+          docker run --rm --network phase0_ci_backend --user "$(id -u):$(id -g)" \
             --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE9_FAULT_STATE \
             --mount "type=bind,src=$state_dir,dst=/state" \
             --mount "type=bind,src=$PWD/scripts/integration-phase9.mjs,dst=/check.mjs,readonly" \
