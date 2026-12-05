@@ -22,8 +22,9 @@ if (mode === 'prepare') {
   let found = false;
   for (let n = 0; n < 40; n++) {
     const response = await call('/admin/drivers', 'GET', undefined, admin);
-    assert.equal(response.status, 200, JSON.stringify(response.data));
-    if (response.data.some(row => row.email === process.env.PHASE7_FAULT_EMAIL)) { found = true; break; }
+    if (response.status === 200 && response.data.some(row => row.email === process.env.PHASE7_FAULT_EMAIL)) { found = true; break; }
+    if (response.status !== 200 && response.status !== 502 && response.status !== 503)
+      assert.equal(response.status, 200, JSON.stringify(response.data));
     await new Promise(resolve => setTimeout(resolve, 500));
   }
   assert.equal(found, true, 'Driver profile did not replay from Auth outbox');
