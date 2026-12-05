@@ -118,3 +118,7 @@ Fleet sở hữu xe, sơ đồ ghế và bảo trì trong `fleet_db`; xe/sơ đ�
 ## Phase 7: Driver and Employee (2026-12-05)
 
 Driver and Employee now own separate PostgreSQL databases. Auth creates staff accounts and outbox events atomically; each service applies events with a transactional inbox and preserves the newest account status. Admin assigns an active Catalog operator explicitly. Driver eligibility checks an active account and a current driving license. Employee shifts require matching operator ownership and reject overlap. Staff profile and shift routes check role and live Auth session. See [D27](docs/decisions/D27-driver-employee-provisioning.md) and [Phase 7 audit](docs/audits/phase-7.md). Phase 7 remains open until the full GitHub Actions run passes.
+
+## Phase 8: Dispatch (2026-12-05)
+
+Dispatch owns a separate PostgreSQL database for assignments, resource reservations and history. Before assignment it calls private gRPC contracts from Trip, Fleet and Driver; Driver also checks Auth live status. Admin supplies an Idempotency-Key UUID. A single PostgreSQL transaction and exclusion constraints prevent overlapping active driver or vehicle reservations. The Driver assignment list is restricted to the authenticated driver and current operator. Compose limits each service connection pool to eight to support 20 concurrent assignment attempts within the local PostgreSQL connection budget. See [D28](docs/decisions/D28-dispatch-reservations.md) and [Phase 8 audit](docs/audits/phase-8.md). Phase 8 remains open until GitHub Actions passes.

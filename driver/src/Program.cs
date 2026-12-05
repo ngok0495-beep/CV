@@ -2,17 +2,26 @@ using System.Text.Json.Serialization;
 using Bus.Api;
 using BusBooking.Contracts.Catalog.V1;
 using Grpc.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Npgsql;
 
 var app = ApiHost.Create(args, "driver", true, builder =>
 {
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.ListenAnyIP(3000, listen => listen.Protocols = HttpProtocols.Http1);
+        options.ListenAnyIP(int.Parse(Environment.GetEnvironmentVariable("GRPC_PORT") ?? "50055"), listen => listen.Protocols = HttpProtocols.Http2);
+    });
+    builder.Services.AddGrpc();
     builder.Services.AddSingleton<IOutboxBusinessHandler, DriverProfileInbox>();
     builder.Services.AddHttpClient("auth-session", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("AUTH_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
+    builder.Services.AddHttpClient("auth-account", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("AUTH_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
     builder.Services.AddGrpcClient<RouteQuery.RouteQueryClient>(o => o.Address = new Uri(Environment.GetEnvironmentVariable("CATALOG_GRPC_URL")!));
 });
 var db = app.Services.GetRequiredService<NpgsqlDataSource>();
 await using (var schema = db.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "db", "driver.schema.sql")))) await schema.ExecuteNonQueryAsync();
 await OutboxInfrastructure.InitializeAsync(app);
+app.MapGrpcService<DriverEligibilityGrpcService>();
 
 app.MapGet("/drivers/me", async Task<IResult> (HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource store) =>
 {
@@ -63,8 +72,26 @@ app.MapGet("/internal/drivers/{id:long}/eligibility", async Task<IResult> (long 
     var rows = await ApiHost.ReadRows(cmd); if (rows.Count == 0) return Results.NotFound();
     var row = rows[0]; return Results.Ok(new { driver_id = id, operator_id = row["operator_id"], eligible = row["operator_id"] is not null && (bool)row["auth_active"]! && (bool)row["license_valid"]! });
 });
+app.MapGet("/internal/drivers/{id:long}/scope", async Task<IResult> (long id, HttpRequest request, NpgsqlDataSource store) =>
+{
+    if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+    await using var cmd = store.CreateCommand("SELECT operator_id,auth_active FROM drivers WHERE id=@id");
+    cmd.Parameters.AddWithValue("id", id); var rows = await ApiHost.ReadRows(cmd);
+    return rows.Count == 0 ? Results.NotFound() : Results.Ok(rows[0]);
+});
+app.MapPost("/admin/drivers/{id:long}/unavailability", async Task<IResult> (long id, HttpRequest request, UnavailabilityInput input, IHttpClientFactory clients, NpgsqlDataSource store) =>
+{
+    var error = await StaffAccess.RequireAsync(request, clients, "ADMIN"); if (error is not null) return error;
+    if (id < 1 || input.StartsAt.Offset != TimeSpan.Zero || input.EndsAt.Offset != TimeSpan.Zero || input.EndsAt <= input.StartsAt) return Results.BadRequest();
+    await using var cmd = store.CreateCommand("INSERT INTO driver_availabilities(driver_id,starts_at,ends_at,kind) VALUES (@id,@start,@end,'UNAVAILABLE') RETURNING *");
+    cmd.Parameters.AddWithValue("id", id); cmd.Parameters.AddWithValue("start", input.StartsAt.UtcDateTime); cmd.Parameters.AddWithValue("end", input.EndsAt.UtcDateTime);
+    try { return Results.Created($"/admin/drivers/{id}/unavailability", (await ApiHost.ReadRows(cmd))[0]); }
+    catch (PostgresException ex) when (ex.SqlState == "23503") { return Results.NotFound(); }
+    catch (PostgresException ex) when (ex.SqlState == "23P01") { return Results.Conflict(new { error = "Overlapping unavailability" }); }
+});
 app.Run();
 
 public sealed record ProfileInput([property: JsonPropertyName("full_name")] string? FullName, string? Phone);
 public sealed record OperatorInput([property: JsonPropertyName("operator_id")] long OperatorId);
 public sealed record LicenseInput([property: JsonPropertyName("license_number")] string LicenseNumber, [property: JsonPropertyName("license_class")] string LicenseClass, [property: JsonPropertyName("expires_on")] DateOnly ExpiresOn);
+public sealed record UnavailabilityInput([property: JsonPropertyName("starts_at")] DateTimeOffset StartsAt, [property: JsonPropertyName("ends_at")] DateTimeOffset EndsAt);

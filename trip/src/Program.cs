@@ -37,6 +37,7 @@ await TripSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>())
 await OutboxInfrastructure.InitializeAsync(app);
 TripEndpoints.Map(app);
 app.MapGrpcService<SeatReservationGrpcService>();
+app.MapGrpcService<TripQueryGrpcService>();
 app.MapGet("/internal/grpc/routes/{id}", async Task<IResult> (HttpRequest request, string id,
     RouteQuery.RouteQueryClient client, CancellationToken cancellationToken) =>
 {

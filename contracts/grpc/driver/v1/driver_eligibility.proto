@@ -1,0 +1,18 @@
+syntax = "proto3";
+package busbooking.driver.v1;
+option csharp_namespace = "BusBooking.Contracts.Driver.V1";
+
+service DriverEligibility {
+  rpc GetDriverEligibility (GetDriverEligibilityRequest) returns (DriverEligibilityReply);
+}
+message GetDriverEligibilityRequest {
+  int64 driver_id = 1;
+  string departure_at_utc = 2;
+  string arrival_at_utc = 3;
+}
+message DriverEligibilityReply {
+  int64 driver_id = 1;
+  int64 operator_id = 2;
+  bool eligible = 3;
+  string reason = 4;
+}

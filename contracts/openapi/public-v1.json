@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "BusBooking public API", "version": "0.7.0", "description": "Public and Admin routes through Phase 7 Driver and Employee." },
+  "info": { "title": "BusBooking public API", "version": "0.8.0", "description": "Public and Admin routes through Phase 8 Dispatch." },
   "servers": [{ "url": "/" }],
   "components": {
     "securitySchemes": { "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" } },
@@ -60,6 +60,9 @@
     "/admin/drivers/{id}/licenses": { "post": { "operationId": "addDriverLicense", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "License recorded" } } } },
     "/admin/employees": { "get": { "operationId": "listEmployees", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Employee profiles for Admin" } } } },
     "/admin/employees/{id}/operator": { "patch": { "operationId": "assignEmployeeOperator", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Valid operator assigned" }, "409": { "description": "Operator missing or inactive" } } } },
-    "/admin/employees/{id}/shifts": { "post": { "operationId": "scheduleEmployeeShift", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Shift scheduled" }, "409": { "description": "Operator mismatch or overlapping shift" } } } }
+    "/admin/employees/{id}/shifts": { "post": { "operationId": "scheduleEmployeeShift", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Shift scheduled" }, "409": { "description": "Operator mismatch or overlapping shift" } } } },
+    "/admin/drivers/{id}/unavailability": { "post": { "operationId": "markDriverUnavailable", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Unavailability recorded" }, "409": { "description": "Overlapping interval" } } } },
+    "/admin/trips/{id}/assignment": { "get": { "operationId": "getTripAssignment", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Current assignment" }, "404": { "description": "No current assignment" } } }, "put": { "operationId": "assignTrip", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["driver_id", "vehicle_id"], "properties": { "driver_id": { "type": "integer", "format": "int64" }, "vehicle_id": { "type": "integer", "format": "int64" } } } } } }, "responses": { "201": { "description": "Assignment created" }, "200": { "description": "Same key and request replayed" }, "409": { "description": "Resource conflict or ineligible trip/driver/vehicle" }, "503": { "description": "Eligibility dependency unavailable; no assignment committed" } } } },
+    "/drivers/me/assignments": { "get": { "operationId": "listOwnAssignments", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Own active assignments for current operator" } } } }
   }
 }

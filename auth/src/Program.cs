@@ -120,4 +120,14 @@ app.MapGet("/health", async (ApplicationDbContext db) =>
     await db.Database.ExecuteSqlRawAsync("SELECT 1");
     return Results.Ok(new { service = "auth", database = "ok" });
 });
+app.MapGet("/internal/auth/accounts/{id:long}/driver-eligibility", async Task<IResult> (long id, HttpRequest request, ApplicationDbContext db) =>
+{
+    if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+    var account = await db.Users.Where(user => user.Id == id)
+        .Select(user => new { user.Role, user.IsActive, user.MustChangePassword }).FirstOrDefaultAsync();
+    return account is null ? Results.NotFound() : Results.Ok(new
+    {
+        eligible = account.Role == "DRIVER" && account.IsActive && !account.MustChangePassword
+    });
+});
 app.Run();

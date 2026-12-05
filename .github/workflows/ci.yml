@@ -38,7 +38,7 @@ jobs:
       - name: Validate demo Compose
         shell: bash
         run: |
-          for name in POSTGRES_ADMIN_PASSWORD AUTH_DB_PASSWORD USER_DB_PASSWORD CATALOG_DB_PASSWORD FLEET_DB_PASSWORD DRIVER_DB_PASSWORD EMPLOYEE_DB_PASSWORD TRIP_DB_PASSWORD BOOKING_DB_PASSWORD PAYMENT_DB_PASSWORD NOTIFICATION_DB_PASSWORD TICKET_DB_PASSWORD INTERNAL_API_KEY JWT_SECRET MOCK_PAYMENT_SECRET TICKET_QR_SECRET RABBITMQ_USER RABBITMQ_PASSWORD ADMIN_SEED_PASSWORD; do
+          for name in POSTGRES_ADMIN_PASSWORD AUTH_DB_PASSWORD USER_DB_PASSWORD CATALOG_DB_PASSWORD FLEET_DB_PASSWORD DRIVER_DB_PASSWORD EMPLOYEE_DB_PASSWORD DISPATCH_DB_PASSWORD TRIP_DB_PASSWORD BOOKING_DB_PASSWORD PAYMENT_DB_PASSWORD NOTIFICATION_DB_PASSWORD TICKET_DB_PASSWORD INTERNAL_API_KEY JWT_SECRET MOCK_PAYMENT_SECRET TICKET_QR_SECRET RABBITMQ_USER RABBITMQ_PASSWORD ADMIN_SEED_PASSWORD; do
             value=$(openssl rand -hex 32)
             echo "::add-mask::$value"
             printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
@@ -413,6 +413,30 @@ jobs:
             --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE7_FAULT_EMAIL --env PHASE7_FAULT_PASSWORD \
             --mount "type=bind,src=$PWD/scripts/provisioning-fault-phase7.mjs,dst=/check.mjs,readonly" \
             node:22-alpine node /check.mjs verify
+      - name: Test Phase 8 Dispatch gRPC eligibility, idempotency and contention
+        shell: bash
+        run: |
+          result=$(docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD \
+            --mount "type=bind,src=$PWD/scripts/integration-phase8.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs)
+          printf '%s\n' "$result"
+          export PHASE8_FAULT_TRIP_ID=$(printf '%s\n' "$result" | sed -n 's/^PHASE8_FAULT_TRIP_ID=//p')
+          export PHASE8_FAULT_DRIVER_ID=$(printf '%s\n' "$result" | sed -n 's/^PHASE8_FAULT_DRIVER_ID=//p')
+          export PHASE8_FAULT_VEHICLE_ID=$(printf '%s\n' "$result" | sed -n 's/^PHASE8_FAULT_VEHICLE_ID=//p')
+          export PHASE8_FAULT_KEY=$(node -p 'require("crypto").randomUUID()')
+          test -n "$PHASE8_FAULT_TRIP_ID" && test -n "$PHASE8_FAULT_DRIVER_ID" && test -n "$PHASE8_FAULT_VEHICLE_ID"
+          trap 'docker compose -f compose.demo.yml start driver-api >/dev/null || true' EXIT
+          docker compose -f compose.demo.yml stop driver-api
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE8_FAULT_TRIP_ID --env PHASE8_FAULT_DRIVER_ID --env PHASE8_FAULT_VEHICLE_ID --env PHASE8_FAULT_KEY \
+            --mount "type=bind,src=$PWD/scripts/fault-phase8.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs outage
+          docker compose -f compose.demo.yml start driver-api
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE8_FAULT_TRIP_ID --env PHASE8_FAULT_DRIVER_ID --env PHASE8_FAULT_VEHICLE_ID --env PHASE8_FAULT_KEY \
+            --mount "type=bind,src=$PWD/scripts/fault-phase8.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs recover
       - name: Test MassTransit v8 with PostgreSQL and RabbitMQ
         run: |
           docker build --progress quiet -f tests/Messaging.Compatibility.Tests/Dockerfile -t phase0-messaging-test .
