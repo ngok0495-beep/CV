@@ -416,6 +416,8 @@ jobs:
       - name: Test Phase 8 Dispatch gRPC eligibility, idempotency and contention
         shell: bash
         run: |
+          docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d dispatch_db -v ON_ERROR_STOP=1 \
+            < scripts/verify-dispatch-reservations.sql
           result=$(docker run --rm --network phase0_ci_backend \
             --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD \
             --mount "type=bind,src=$PWD/scripts/integration-phase8.mjs,dst=/check.mjs,readonly" \

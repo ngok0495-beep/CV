@@ -58,6 +58,8 @@ public static class BookingCommands
         var keyHash = Hash(key);
         var operationId = Guid.NewGuid();
         long bookingId;
+        long? replayBookingId = null;
+        var replayHashConflict = false;
         await using (var connection = await db.OpenConnectionAsync())
         await using (var transaction = await connection.BeginTransactionAsync())
         {
@@ -84,30 +86,33 @@ public static class BookingCommands
                 if (await insert.ExecuteScalarAsync() is null)
                 {
                     await transaction.RollbackAsync();
-                    await using var prior = db.CreateCommand("""
+                    await using var prior = new NpgsqlCommand("""
                         SELECT request_hash,booking_id FROM idempotency_keys
                         WHERE actor_id=@actor AND operation='create_booking' AND key_hash=@key
-                        """);
+                        """, connection);
                     prior.Parameters.AddWithValue("actor", actor);
                     prior.Parameters.AddWithValue("key", keyHash);
                     await using var reader = await prior.ExecuteReaderAsync();
                     if (!await reader.ReadAsync()) return Results.StatusCode(503);
-                    if (reader.GetString(0).Trim() != requestHash) return Results.Conflict(new { error = "Idempotency key belongs to another payload" });
-                    return await Response(db, reader.GetInt64(1), created: false);
+                    replayHashConflict = reader.GetString(0).Trim() != requestHash;
+                    replayBookingId = reader.GetInt64(1);
                 }
             }
-            await using (var saga = new NpgsqlCommand("""
-                INSERT INTO booking_saga_states(booking_id,operation_id,request_payload,state)
-                VALUES (@booking,@operation,@payload,'PENDING_HOLD')
-                """, connection, transaction))
+            if (replayBookingId is null)
             {
+                await using var saga = new NpgsqlCommand("""
+                    INSERT INTO booking_saga_states(booking_id,operation_id,request_payload,state)
+                    VALUES (@booking,@operation,@payload,'PENDING_HOLD')
+                    """, connection, transaction);
                 saga.Parameters.AddWithValue("booking", bookingId);
                 saga.Parameters.AddWithValue("operation", operationId);
                 saga.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb) { Value = payload });
                 await saga.ExecuteNonQueryAsync();
+                await transaction.CommitAsync();
             }
-            await transaction.CommitAsync();
         }
+        if (replayHashConflict) return Results.Conflict(new { error = "Idempotency key belongs to another payload" });
+        if (replayBookingId is { } replayId) return await Response(db, replayId, created: false);
         await ProgressAsync(db, trip, bookingId, request.HttpContext.RequestAborted);
         return await Response(db, bookingId, created: true);
     }
