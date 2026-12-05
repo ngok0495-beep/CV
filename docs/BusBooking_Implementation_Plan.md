@@ -38,7 +38,7 @@ Không giới hạn số tuần; tiến độ phụ thuộc vào kết quả ngh
 | Phase 14 | Hardening, fault/load test | Bảo mật, DLQ/replay, backup/restore, k6 20 VU, gRPC fault/contract test, kiểm tra cô lập port |
 | Phase 15 | Release V3 | E2E 4 role, Cloudflare Quick Tunnel HTTPS, README, demo, CI/CD, kiểm tra SignalR qua tunnel |
 
-Ghi chú triển khai Phase 5: Booking phục vụ `GetPayableBooking` và `GetBookingSnapshot` qua gRPC V1 riêng trong mạng nội bộ. Payment xác thực snapshot trước checkout; Ticket đối chiếu vé sau khi nhận `booking.confirmed`. Audit Phase 5 chỉ được chốt sau khi CI chạy lại toàn bộ E2E, replay và fault recovery.
+Ghi chú triển khai Phase 5: Booking phục vụ `GetPayableBooking` và `GetBookingSnapshot` qua gRPC V1 riêng trong mạng nội bộ. Payment xác thực snapshot trước checkout; Ticket đối chiếu vé sau khi nhận `booking.confirmed`. [Audit Phase 5](audits/phase-5.md) đã chốt sau khi [CI run 47451609153](https://github.com/ngok0495-beep/CV/actions/runs/47451609153) pass toàn bộ E2E, replay và fault recovery.
 
 Phase 0: không tự sửa hàng loạt source; audit Program.cs, csproj, schema, Compose và FE; chốt API contract, Auth/User và provisioning 4 role. Mỗi PR có migration, test và cập nhật checklist. Không đánh dấu hoàn thành dựa trên tài liệu này.
 
@@ -162,6 +162,6 @@ Sau khi người dùng xác nhận, Booking lưu trạng thái điều phối v�
 ## Phụ lục tiến độ Phase 4 (đã nghiệm thu)
 
 Payment đã thêm hosted checkout sandbox, webhook chữ ký HMAC và bảng provider_events; Booking đã thêm inbox thanh toán, worker Saga và bù trừ refund khi hold hết hạn. Migration giữ dữ liệu cũ và không xóa volume. Bài kiểm tra cục bộ đã xác minh checkout idempotent, xác nhận ghế sau thanh toán, webhook sai chữ ký/trùng, và thanh toán muộn được hoàn đúng một lần. Fault test dừng Booking khi webhook đến đã pass; [GitHub Actions run 47381048059](https://github.com/ngok0495-beep/CV/actions/runs/47381048059) cũng pass trên nhánh `phase4/payment-saga`. [Audit Phase 4](audits/phase-4.md) là nguồn bằng chứng. Phase 5 chỉ bắt đầu khi Phase 4 đạt acceptance criteria.
-## Phụ lục tiến độ Phase 5 (đang kiểm thử)
+## Phụ lục tiến độ Phase 5 (đã nghiệm thu)
 
-Ticket database/service, QR SVG, inbox phát hành theo unique booking item và Notification job retry đã được triển khai. Bài thử cục bộ xác minh E2E đặt vé, thanh toán sandbox, phát hành một vé, replay 5 lần, chặn người khác đọc QR, và khôi phục gửi email khi Notification khởi động lại. Cutover RabbitMQ/MassTransit v8 cho business stream đã pass cục bộ với broker outage, Ticket crash và replay. Cần CI xanh cho các bài thử này trước khi đánh dấu Phase 5/V1 hoàn tất. Xem [audit Phase 5](audits/phase-5.md).
+Ticket database/service, QR SVG, inbox phát hành theo unique booking item và Notification job retry đã được triển khai. Bài thử cục bộ xác minh E2E đặt vé, thanh toán sandbox, phát hành một vé, replay 5 lần, chặn người khác đọc QR, và khôi phục gửi email khi Notification khởi động lại. Cutover RabbitMQ/MassTransit v8 cho business stream đã pass với broker outage, Ticket crash và replay. [CI run 47451609153](https://github.com/ngok0495-beep/CV/actions/runs/47451609153) đã pass; Phase 5/V1 hoàn tất. Xem [audit Phase 5](audits/phase-5.md).
