@@ -1,6 +1,6 @@
-# Phase 6 audit (open)
+# Phase 6 audit (accepted)
 
-Scope: Fleet owns vehicles, seat layouts and maintenance; Trip reads Fleet snapshots. Phase 7 must wait for acceptance.
+Scope: Fleet owns vehicles, seat layouts and maintenance; Trip reads Fleet snapshots. Accepted on 2026-12-05 after CI passed.
 
 ## Baseline and preservation
 
@@ -16,12 +16,12 @@ Scope: Fleet owns vehicles, seat layouts and maintenance; Trip reads Fleet snaps
 - [x] Local test rejected a duplicate seat code, duplicate seat position and overlapping maintenance (409), denied User access to Admin vehicle creation (403), changed a Fleet seat code and confirmed the earlier Trip kept its original seat snapshot. The final local run created vehicle 22.
 - [x] Local `.NET 10` solution build passed with zero warnings/errors; Architecture.Tests 4/4, Compose config, OpenAPI JSON and Node syntax passed. All 15 Compose containers are running; PostgreSQL, RabbitMQ, Redis and Mailpit are healthy. Fleet backfill checkpoint and Phase 6 E2E script passed.
 - [x] `dotnet list BusBooking.sln package --vulnerable --include-transitive` reported no vulnerable packages for any project, including Fleet and Contracts, using nuget.org and the installed SDK source.
-- [ ] GitHub Actions passes Phase 0–6 regression, migration reconciliation and fault tests. Audit records exact CI run before accepting Phase 6.
+- [x] [CI run 47455555365](https://github.com/ngok0495-beep/CV/actions/runs/47455555365) passed Phase 0–6 regression, fresh-volume migration reconciliation, Fleet E2E, fault tests and NuGet advisory scan at source commit `d7fc237`.
 
-Phase 6 remains open.
+Phase 6 is accepted. Phase 7 may start.
 
 ## CI investigation
 
-[CI run 47454693645](https://github.com/ngok0495-beep/CV/actions/runs/47454693645) passed build, Compose migration fixture and the Phase 2 new-trip script, then failed its legacy Trip snapshot backfill assertion. The worker still fetched vehicle snapshots from Catalog even though new vehicles are created in Fleet. The worker now calls Fleet using the stored trip interval; a full CI rerun is required. This failed run is not acceptance evidence.
+[CI run 47454693645](https://github.com/ngok0495-beep/CV/actions/runs/47454693645) passed build, Compose migration fixture and the Phase 2 new-trip script, then failed its legacy Trip snapshot backfill assertion. The worker still fetched vehicle snapshots from Catalog even though new vehicles are created in Fleet. The worker now calls Fleet using the stored trip interval. This failed run is not acceptance evidence; it was superseded by the successful run above.
 
 Local verification after the fix: a legacy Trip row (ID 32) without snapshot fields was inserted using an existing route and imported vehicle. The Trip worker filled origin/destination, route version, vehicle version and `snapshot_at`; the SQL predicate for all fields returned `t`. The solution rebuilt with zero warnings/errors.

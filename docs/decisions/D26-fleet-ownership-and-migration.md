@@ -1,6 +1,6 @@
 # D26: Fleet ownership and Catalog vehicle migration
 
-Status: Phase 6 implementation under CI verification, 2026-12-05.
+Status: Accepted in Phase 6 on 2026-12-05; [CI run 47455555365](https://github.com/ngok0495-beep/CV/actions/runs/47455555365) passed.
 
 Fleet becomes the owner of vehicles, seat layouts and maintenance records in `fleet_db`. Catalog remains the owner of operators, routes and stations. Catalog's existing `buses` and `seat_templates` tables remain read-only for migration audit and rollback; no old data or volume is removed. New vehicle and layout writes go to Fleet. Private compatibility POST aliases in Fleet support the existing regression scripts while Admin operations use `/admin/vehicles` and `/admin/seat-layouts` through Gateway.
 
