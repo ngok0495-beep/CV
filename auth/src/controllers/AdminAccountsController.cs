@@ -1,12 +1,15 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
+using Bus.Api;
 using Auth;
 using Auth.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 
 namespace Auth.Controllers;
 
@@ -40,6 +43,9 @@ public sealed class AdminAccountsController(UserManager<ApplicationUser> users, 
         if (!result.Succeeded) throw new InvalidOperationException("Role assignment failed");
         const string action = "account.provisioned";
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO auth_security_events(actor_id, action, target_id, correlation_id) VALUES ({actor.Id}, {action}, {account.Id}, {HttpContext.TraceIdentifier})");
+        await OutboxInfrastructure.EnqueueAsync((NpgsqlConnection)db.Database.GetDbConnection(),
+            (NpgsqlTransaction)transaction.GetDbTransaction(), "auth", action, account.Id,
+            new { email = account.Email, role = account.Role, is_active = true });
         await transaction.CommitAsync();
         return StatusCode(201, new { id = account.Id, email = account.Email, role = account.Role, must_change_password = true });
     }
@@ -54,12 +60,18 @@ public sealed class AdminAccountsController(UserManager<ApplicationUser> users, 
         if (target is null) return NotFound();
         if (target.Role is not ("ADMIN" or "USER" or "DRIVER" or "EMPLOYEE"))
             return BadRequest(new { error = "Legacy role requires manual reprovisioning" });
+        await using var transaction = await db.Database.BeginTransactionAsync();
         target.IsActive = input.IsActive;
         var result = await users.UpdateAsync(target);
         if (!result.Succeeded) throw new InvalidOperationException("Account status update failed");
-        if (!input.IsActive) await sessions.RevokeAllAsync(id);
         var action = input.IsActive ? "account.enabled" : "account.disabled";
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO auth_security_events(actor_id, action, target_id, correlation_id) VALUES ({actor.Id}, {action}, {id}, {HttpContext.TraceIdentifier})");
+        if (target.Role is "DRIVER" or "EMPLOYEE")
+            await OutboxInfrastructure.EnqueueAsync((NpgsqlConnection)db.Database.GetDbConnection(),
+                (NpgsqlTransaction)transaction.GetDbTransaction(), "auth", action, id,
+                new { role = target.Role, is_active = input.IsActive });
+        await transaction.CommitAsync();
+        if (!input.IsActive) await sessions.RevokeAllAsync(id);
         return Ok(new { id, is_active = target.IsActive });
     }
 

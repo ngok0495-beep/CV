@@ -1,4 +1,5 @@
 using System.Text;
+using Npgsql;
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -94,6 +95,14 @@ using (var scope = app.Services.CreateScope())
     }
 }
 await OutboxInfrastructure.InitializeAsync(app);
+await using (var backfill = app.Services.GetRequiredService<NpgsqlDataSource>().CreateCommand("""
+    INSERT INTO outbox_events(id,source,event_type,aggregate_id,payload)
+    SELECT gen_random_uuid(),'auth','account.provisioned',u."Id",
+        jsonb_build_object('email',u."Email",'role',u."Role",'is_active',u."IsActive")
+    FROM "AspNetUsers" u WHERE u."Role" IN ('DRIVER','EMPLOYEE')
+      AND NOT EXISTS (SELECT 1 FROM outbox_events o WHERE o.source='auth'
+          AND o.event_type='account.provisioned' AND o.aggregate_id=u."Id")
+    """)) await backfill.ExecuteNonQueryAsync();
 app.Use(async (context, next) =>
 {
     context.Response.Headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";

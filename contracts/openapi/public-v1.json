@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "BusBooking public API", "version": "0.6.0", "description": "Public and Admin routes through Phase 6 Fleet." },
+  "info": { "title": "BusBooking public API", "version": "0.7.0", "description": "Public and Admin routes through Phase 7 Driver and Employee." },
   "servers": [{ "url": "/" }],
   "components": {
     "securitySchemes": { "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" } },
@@ -50,6 +50,16 @@
     "/admin/vehicles/{id}/maintenance": { "post": { "operationId": "scheduleMaintenance", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Maintenance scheduled" }, "409": { "description": "Overlapping maintenance" } } } },
     "/admin/seat-layouts": { "get": { "operationId": "listSeatLayouts", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Vehicle seat layout" } } }, "post": { "operationId": "addSeatLayout", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Seat added" }, "409": { "description": "Duplicate seat or position" } } } },
     "/admin/seat-layouts/{id}": { "patch": { "operationId": "updateSeatLayout", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Seat layout updated; existing Trip snapshots remain unchanged" } } } },
-    "/vehicles/{id}": { "get": { "operationId": "getVehicle", "responses": { "200": { "description": "Public vehicle summary and layout" }, "404": { "description": "Vehicle not found" } } } }
+    "/vehicles/{id}": { "get": { "operationId": "getVehicle", "responses": { "200": { "description": "Public vehicle summary and layout" }, "404": { "description": "Vehicle not found" } } } },
+    "/drivers/me": { "get": { "operationId": "getOwnDriverProfile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Own Driver profile" } } }, "patch": { "operationId": "updateOwnDriverProfile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Own Driver profile updated" } } } },
+    "/employees/me": { "get": { "operationId": "getOwnEmployeeProfile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Own Employee profile" } } }, "patch": { "operationId": "updateOwnEmployeeProfile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Own Employee profile updated" } } } },
+    "/employees/me/shifts": { "get": { "operationId": "listOwnShifts", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Own operator shifts" } } } },
+    "/employees/me/shifts/{id}": { "get": { "operationId": "getOwnShift", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Own shift" }, "404": { "description": "Missing or another employee's shift" } } } },
+    "/admin/drivers": { "get": { "operationId": "listDrivers", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Driver profiles for Admin" } } } },
+    "/admin/drivers/{id}/operator": { "patch": { "operationId": "assignDriverOperator", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Valid operator assigned" }, "409": { "description": "Operator missing or inactive" } } } },
+    "/admin/drivers/{id}/licenses": { "post": { "operationId": "addDriverLicense", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "License recorded" } } } },
+    "/admin/employees": { "get": { "operationId": "listEmployees", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Employee profiles for Admin" } } } },
+    "/admin/employees/{id}/operator": { "patch": { "operationId": "assignEmployeeOperator", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Valid operator assigned" }, "409": { "description": "Operator missing or inactive" } } } },
+    "/admin/employees/{id}/shifts": { "post": { "operationId": "scheduleEmployeeShift", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Shift scheduled" }, "409": { "description": "Operator mismatch or overlapping shift" } } } }
   }
 }

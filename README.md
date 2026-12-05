@@ -114,3 +114,7 @@ Booking xác nhận đơn sẽ phát `booking.confirmed` trong cùng giao dịch
 ## Phase 6: Fleet (đã nghiệm thu)
 
 Fleet sở hữu xe, sơ đồ ghế và bảo trì trong `fleet_db`; xe/sơ đồ cũ ở Catalog chỉ đọc và được nhập giữ nguyên ID. Admin dùng `/admin/vehicles`, `/admin/seat-layouts` và lịch bảo trì qua Gateway. Trip dùng gRPC Fleet cho chuyến mới, giữ snapshot ghế của chuyến cũ. [CI run 47455555365](https://github.com/ngok0495-beep/CV/actions/runs/47455555365) đã pass; [audit Phase 6](docs/audits/phase-6.md) và [D26](docs/decisions/D26-fleet-ownership-and-migration.md) ghi bằng chứng.
+
+## Phase 7: Driver and Employee (2026-12-05)
+
+Driver and Employee now own separate PostgreSQL databases. Auth creates staff accounts and outbox events atomically; each service applies events with a transactional inbox and preserves the newest account status. Admin assigns an active Catalog operator explicitly. Driver eligibility checks an active account and a current driving license. Employee shifts require matching operator ownership and reject overlap. Staff profile and shift routes check role and live Auth session. See [D27](docs/decisions/D27-driver-employee-provisioning.md) and [Phase 7 audit](docs/audits/phase-7.md). Phase 7 remains open until the full GitHub Actions run passes.

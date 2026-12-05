@@ -912,3 +912,7 @@ Ticket là service thứ tám và sở hữu vé/QR trong database riêng. Booki
 ## Ghi chú triển khai Phase 6 (đã nghiệm thu)
 
 Fleet là service thứ chín, sở hữu xe, sơ đồ ghế và lịch bảo trì trong database riêng. Catalog giữ xe/sơ đồ cũ ở chế độ chỉ đọc để đối soát; Fleet nhập dữ liệu với ID không đổi, có checkpoint và bản sao lưu trước migration. Trip tạo chuyến mới bằng gRPC snapshot từ Fleet; ghế của chuyến đã tạo vẫn là snapshot bất biến trong Trip. PostgreSQL chặn lịch bảo trì chồng nhau, Trip chặn lịch xe chồng nhau. [D26](decisions/D26-fleet-ownership-and-migration.md) và [audit Phase 6](audits/phase-6.md) ghi bằng chứng; [CI run 47455555365](https://github.com/ngok0495-beep/CV/actions/runs/47455555365) đã pass.
+
+## Phase 7 implementation note (2026-12-05)
+
+Driver and Employee are separate services and PostgreSQL owners. Auth provisioning and status events use its transactional outbox; staff services apply them through transactional inboxes with event-time ordering. Operators are assigned by Admin only after validation with Catalog. Driver eligibility checks account status and license expiry. Employee shifts enforce operator equality and a database exclusion constraint on overlaps. Staff routes validate the live Auth session. The private Driver eligibility endpoint is a Phase 8 dependency and must be extended with assignment time and availability checks there. See D27 and the Phase 7 audit. Phase 7 acceptance requires a green CI run.

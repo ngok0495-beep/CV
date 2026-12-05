@@ -169,3 +169,7 @@ Ticket database/service, QR SVG, inbox phát hành theo unique booking item và 
 ## Phụ lục tiến độ Phase 6 (đã nghiệm thu)
 
 Fleet database, API Admin và gRPC snapshot đã được triển khai. Catalog đóng ghi xe/sơ đồ, Fleet nhập ID cũ có checkpoint; Trip đọc Fleet cho chuyến mới và giữ snapshot ghế cũ. Kiểm thử cục bộ đã pass quyền Admin, ghế duy nhất, bảo trì chồng lịch, xe nghỉ và snapshot bất biến. [CI run 47455555365](https://github.com/ngok0495-beep/CV/actions/runs/47455555365) đã pass Phase 0–6; xem [audit Phase 6](audits/phase-6.md).
+
+## Phase 7 implementation note (2026-12-05)
+
+Driver and Employee are separate services and PostgreSQL owners. Auth provisioning and status events use its transactional outbox; staff services apply them through transactional inboxes with event-time ordering. Operators are assigned by Admin only after validation with Catalog. Driver eligibility checks account status and license expiry. Employee shifts enforce operator equality and a database exclusion constraint on overlaps. Staff routes validate the live Auth session. The private Driver eligibility endpoint is a Phase 8 dependency and must be extended with assignment time and availability checks there. See D27 and the Phase 7 audit. Phase 7 acceptance requires a green CI run.
