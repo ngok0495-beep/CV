@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 
 const base = 'http://gateway:8080';
 const suffix = randomBytes(6).toString('hex');
@@ -33,6 +34,15 @@ for (const [index, seat] of ['A1', 'A2'].entries()) expect(await call('/admin/se
 }, admin), 201);
 const trip = Number(expect(await call('/admin/trips', 'POST', {
   route_id: route, bus_id: vehicle, departure_time: new Date(Date.now() + 60 * 60000).toISOString(), base_price: 100000,
+}, admin), 201).id);
+const otherVehicle = Number(expect(await call('/admin/vehicles', 'POST', {
+  operator_id: op, plate_number: `P10-OTHER-${suffix}`, bus_type: 'Demo', total_seats: 1,
+}, admin), 201).id);
+expect(await call('/admin/seat-layouts', 'POST', {
+  vehicle_id: otherVehicle, seat_code: 'B1', floor: 1, row_no: 1, col_no: 1,
+}, admin), 201);
+const otherTrip = Number(expect(await call('/admin/trips', 'POST', {
+  route_id: route, bus_id: otherVehicle, departure_time: new Date(Date.now() + 70 * 60000).toISOString(), base_price: 100000,
 }, admin), 201).id);
 async function employee(label, operatorId) {
   const email = `p10-${label}-${suffix}@example.test`;
@@ -81,6 +91,8 @@ assert.ok(expect(await call('/employee/bookings', 'GET', undefined, staff.token)
 expect(await call(`/employee/bookings/${booking.id}`, 'GET', undefined, otherStaff.token), 404);
 expect(await call(`/employee/bookings/${booking.id}/checkout`, 'POST', undefined, otherStaff.token), 404);
 expect(await call('/tickets/check-in', 'POST', { trip_id: trip, qr_payload: 'invalid' }, staff.token, randomUUID()), 400);
+assert.equal(expect(await call('/tickets/me', 'GET', undefined, userToken), 200)
+  .some(ticket => String(ticket.booking_id) === String(booking.id)), false, 'unpaid booking has no ticket');
 const checkout = expect(await call(`/employee/bookings/${booking.id}/checkout`, 'POST', undefined, staff.token), 200);
 assert.equal(Number(checkout.amount_vnd), 200000);
 expect(await call(checkout.checkout_url + '/confirm', 'POST'), 200);
@@ -103,7 +115,13 @@ await until(() => call(`/employee/trips/${trip}`, 'GET', undefined, staff.token)
 const wrong = { trip_id: trip, qr_payload: qr(secondTicket).slice(0, -1) + '0' };
 if (wrong.qr_payload === qr(secondTicket)) wrong.qr_payload = wrong.qr_payload.slice(0, -1) + '1';
 expect(await call('/tickets/check-in', 'POST', wrong, staff.token, randomUUID()), 409);
+expect(await call('/tickets/check-in', 'POST', { trip_id: trip, qr_payload: qr(9000000000000) }, staff.token, randomUUID()), 404);
 expect(await call('/tickets/check-in', 'POST', payload, otherStaff.token, randomUUID()), 404);
+expect(await call(`/employee/trips/${otherTrip}/boarding/open`, 'POST', undefined, staff.token), 200);
+await until(() => call(`/employee/trips/${otherTrip}`, 'GET', undefined, staff.token),
+  value => value.status === 200 && value.data.status === 'BOARDING', 'second Trip boarding projection');
+expect(await call('/tickets/check-in', 'POST', { trip_id: otherTrip, qr_payload: qr(firstTicket) }, staff.token, randomUUID()), 409);
+expect(await call(`/employee/trips/${otherTrip}/boarding/close`, 'POST', undefined, staff.token), 200);
 let results;
 for (let retry = 0; retry < 20; retry++) {
   results = await Promise.all(Array.from({ length: 20 }, () => call('/tickets/check-in', 'POST', payload, staff.token, randomUUID())));
@@ -114,6 +132,11 @@ assert.equal(results.filter(value => value.status === 200).length, 1, JSON.strin
 assert.equal(results.filter(value => value.status === 409).length, 19);
 expect(await call('/tickets/check-in', 'POST', payload, staff.token, randomUUID()), 409);
 expect(await call(`/employee/bookings/${booking.id}/cancel-request`, 'POST', { reason: 'Too late' }, staff.token, randomUUID()), 409);
+if (process.env.PHASE10_FAULT_STATE) {
+  writeFileSync(process.env.PHASE10_FAULT_STATE, JSON.stringify({ token: staff.token, trip, firstTicket, secondTicket, shiftId: staff.shiftId }));
+  console.log('Phase 10 primary flow and wrong-trip check passed; outage fixture ready');
+  process.exit(0);
+}
 expect(await call(`/employee/trips/${trip}/boarding/close`, 'POST', undefined, staff.token), 200);
 expect(await call('/tickets/check-in', 'POST', { trip_id: trip, qr_payload: qr(secondTicket) }, staff.token, randomUUID()), 409);
 const report = expect(await call(`/employee/reports/shift/${staff.shiftId}`, 'GET', undefined, staff.token), 200);
