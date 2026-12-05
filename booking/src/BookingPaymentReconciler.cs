@@ -167,7 +167,7 @@ public sealed class BookingPaymentReconciler(NpgsqlDataSource db, SeatReservatio
             if (next == "CONFIRMED")
             {
                 await using var items = new NpgsqlCommand("""
-                    SELECT id AS booking_item_id,seat_code,price FROM booking_items
+                    SELECT id AS booking_item_id,seat_code,price,passenger_name FROM booking_items
                     WHERE booking_id=@booking ORDER BY id
                     """, connection, transaction);
                 items.Parameters.AddWithValue("booking", item.BookingId);

@@ -15,6 +15,12 @@ public static class TicketSchema
                 issued_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
             ALTER TABLE tickets ADD COLUMN IF NOT EXISTS booking_verified_at TIMESTAMPTZ;
+            ALTER TABLE tickets ADD COLUMN IF NOT EXISTS passenger_name VARCHAR(200);
+            ALTER TABLE tickets ALTER COLUMN passenger_name TYPE VARCHAR(200);
+            CREATE TABLE IF NOT EXISTS boarding_sessions (
+                trip_id BIGINT PRIMARY KEY, status VARCHAR(10) NOT NULL CHECK (status IN ('OPEN','CLOSED')),
+                opened_at TIMESTAMPTZ NOT NULL, closed_at TIMESTAMPTZ
+            );
             CREATE INDEX IF NOT EXISTS tickets_user_issued_idx ON tickets(user_id,issued_at DESC);
             CREATE INDEX IF NOT EXISTS tickets_booking_idx ON tickets(booking_id);
             """);

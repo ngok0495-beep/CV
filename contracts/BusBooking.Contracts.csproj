@@ -14,5 +14,6 @@
     <Protobuf Include="grpc/fleet/v1/vehicle_query.proto" GrpcServices="Both" />
     <Protobuf Include="grpc/trip/v1/trip_query.proto" GrpcServices="Both" />
     <Protobuf Include="grpc/driver/v1/driver_eligibility.proto" GrpcServices="Both" />
+    <Protobuf Include="grpc/dispatch/v1/assignment_query.proto" GrpcServices="Both" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,7 @@
 using Bus.Api;
 using BusBooking.Contracts.Booking.V1;
+using BusBooking.Contracts.Dispatch.V1;
+using BusBooking.Contracts.Trip.V1;
 using Npgsql;
 
 var app = ApiHost.Create(args, "ticket", enableBearer: true, configureBuilder: builder =>
@@ -8,6 +10,10 @@ var app = ApiHost.Create(args, "ticket", enableBearer: true, configureBuilder: b
     builder.Services.AddGrpcClient<BookingQuery.BookingQueryClient>(options => options.Address = new Uri(
         Environment.GetEnvironmentVariable("BOOKING_GRPC_URL")
         ?? throw new InvalidOperationException("BOOKING_GRPC_URL is required")));
+    builder.Services.AddGrpcClient<AssignmentQuery.AssignmentQueryClient>(options => options.Address = new Uri(
+        Environment.GetEnvironmentVariable("DISPATCH_GRPC_URL") ?? throw new InvalidOperationException("DISPATCH_GRPC_URL is required")));
+    builder.Services.AddGrpcClient<TripQuery.TripQueryClient>(options => options.Address = new Uri(
+        Environment.GetEnvironmentVariable("TRIP_GRPC_URL") ?? throw new InvalidOperationException("TRIP_GRPC_URL is required")));
     builder.Services.AddHostedService<TicketSnapshotVerifier>();
     var authUrl = Environment.GetEnvironmentVariable("AUTH_SERVICE_URL")
         ?? throw new InvalidOperationException("AUTH_SERVICE_URL is required");
@@ -16,9 +22,15 @@ var app = ApiHost.Create(args, "ticket", enableBearer: true, configureBuilder: b
         client.BaseAddress = new Uri(authUrl);
         client.Timeout = TimeSpan.FromSeconds(3);
     });
+    builder.Services.AddHttpClient("driver-scope", client =>
+    {
+        client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("DRIVER_SERVICE_URL") ?? throw new InvalidOperationException("DRIVER_SERVICE_URL is required"));
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
     builder.Services.AddSingleton<IOutboxBusinessHandler, TicketBookingInbox>();
 });
 await TicketSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 await OutboxInfrastructure.InitializeAsync(app);
 TicketEndpoints.Map(app);
+TicketBoardingEndpoints.Map(app);
 app.Run();

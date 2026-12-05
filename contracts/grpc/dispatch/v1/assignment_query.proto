@@ -1,0 +1,18 @@
+syntax = "proto3";
+package busbooking.dispatch.v1;
+option csharp_namespace = "BusBooking.Contracts.Dispatch.V1";
+
+service AssignmentQuery {
+  rpc GetAssignmentSnapshot (GetAssignmentSnapshotRequest) returns (AssignmentSnapshot);
+}
+message GetAssignmentSnapshotRequest { int64 trip_id = 1; }
+message AssignmentSnapshot {
+  int64 assignment_id = 1;
+  int64 trip_id = 2;
+  int64 driver_id = 3;
+  int64 operator_id = 4;
+  int64 vehicle_id = 5;
+  string status = 6;
+  string departure_at_utc = 7;
+  string arrival_at_utc = 8;
+}

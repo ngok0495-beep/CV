@@ -9,7 +9,7 @@ public static class BookingTicketBackfill
             SELECT gen_random_uuid(),'booking','booking.confirmed',b.id,
                 jsonb_build_object('booking_id',b.id,'user_id',b.user_id,'trip_id',b.trip_id,
                     'items',(SELECT coalesce(jsonb_agg(jsonb_build_object(
-                        'booking_item_id',i.id,'seat_code',i.seat_code,'price',i.price) ORDER BY i.id),'[]'::jsonb)
+                        'booking_item_id',i.id,'seat_code',i.seat_code,'price',i.price,'passenger_name',i.passenger_name) ORDER BY i.id),'[]'::jsonb)
                         FROM booking_items i WHERE i.booking_id=b.id))
             FROM bookings b WHERE b.status='CONFIRMED' AND EXISTS
                 (SELECT 1 FROM booking_items i WHERE i.booking_id=b.id)

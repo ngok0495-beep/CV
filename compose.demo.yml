@@ -127,9 +127,11 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
-      OUTBOX_TARGETS: http://booking-api:3000/internal/events
+      OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://dispatch-api:3000/internal/events
       CATALOG_GRPC_URL: http://catalog-api:50051
       FLEET_GRPC_URL: http://fleet-api:50054
+      DISPATCH_GRPC_URL: http://dispatch-api:50056
+      DRIVER_SERVICE_URL: http://driver-api:3000
       AUTH_SERVICE_URL: http://auth-api:3000
       LEGACY_TRIP_WRITES: "false"
       GRPC_PORT: 50052
@@ -202,6 +204,8 @@ services:
       FLEET_GRPC_URL: http://fleet-api:50054
       DRIVER_GRPC_URL: http://driver-api:50055
       DRIVER_SERVICE_URL: http://driver-api:3000
+      GRPC_PORT: 50056
+      OUTBOX_TARGETS: http://trip-api:3000/internal/events
     depends_on:
       postgres: {condition: service_healthy}
       trip-api: {condition: service_started}
@@ -283,7 +287,10 @@ services:
       TICKET_QR_SECRET: ${TICKET_QR_SECRET:?Set TICKET_QR_SECRET}
       AUTH_SERVICE_URL: http://auth-api:3000
       BOOKING_GRPC_URL: http://booking-api:50053
-      OUTBOX_TARGETS: http://notification-api:3000/internal/events
+      TRIP_GRPC_URL: http://trip-api:50052
+      DISPATCH_GRPC_URL: http://dispatch-api:50056
+      DRIVER_SERVICE_URL: http://driver-api:3000
+      OUTBOX_TARGETS: http://notification-api:3000/internal/events,http://trip-api:3000/internal/events
       OUTBOX_BROKER_TYPES: ticket.issued
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}

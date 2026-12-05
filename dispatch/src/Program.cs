@@ -7,10 +7,18 @@ using BusBooking.Contracts.Driver.V1;
 using BusBooking.Contracts.Fleet.V1;
 using BusBooking.Contracts.Trip.V1;
 using Grpc.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Npgsql;
 
 var app = ApiHost.Create(args, "dispatch", true, builder =>
 {
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.ListenAnyIP(3000, listen => listen.Protocols = HttpProtocols.Http1);
+        options.ListenAnyIP(int.Parse(Environment.GetEnvironmentVariable("GRPC_PORT") ?? "50056"), listen => listen.Protocols = HttpProtocols.Http2);
+    });
+    builder.Services.AddGrpc();
+    builder.Services.AddSingleton<IOutboxBusinessHandler, DispatchTripInbox>();
     builder.Services.AddHttpClient("auth-session", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("AUTH_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
     builder.Services.AddHttpClient("driver-scope", c => { c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("DRIVER_SERVICE_URL")!); c.Timeout = TimeSpan.FromSeconds(3); });
     builder.Services.AddGrpcClient<TripQuery.TripQueryClient>(o => o.Address = new Uri(Environment.GetEnvironmentVariable("TRIP_GRPC_URL")!));
@@ -20,6 +28,7 @@ var app = ApiHost.Create(args, "dispatch", true, builder =>
 var db = app.Services.GetRequiredService<NpgsqlDataSource>();
 await using (var schema = db.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "db", "dispatch.schema.sql")))) await schema.ExecuteNonQueryAsync();
 await OutboxInfrastructure.InitializeAsync(app);
+app.MapGrpcService<AssignmentQueryGrpcService>();
 
 app.MapPut("/admin/trips/{id:long}/assignment", async Task<IResult> (long id, AssignmentInput input, HttpRequest request,
     IHttpClientFactory clients, NpgsqlDataSource store, TripQuery.TripQueryClient trips,
@@ -108,23 +117,17 @@ app.MapGet("/admin/trips/{id:long}/assignment", async Task<IResult> (long id, Ht
 app.MapGet("/drivers/me/assignments", async Task<IResult> (HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource store) =>
 {
     var error = await StaffAccess.RequireAsync(request, clients, "DRIVER"); if (error is not null) return error;
-    using var scopeRequest = new HttpRequestMessage(HttpMethod.Get, $"/internal/drivers/{StaffAccess.AccountId(request)}/scope");
-    scopeRequest.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));
-    try
-    {
-        using var response = await clients.CreateClient("driver-scope").SendAsync(scopeRequest);
-        if (!response.IsSuccessStatusCode) return Results.StatusCode(503);
-        using var payload = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
-        if (!payload.RootElement.GetProperty("auth_active").GetBoolean()) return Results.Forbid();
-        if (!payload.RootElement.TryGetProperty("operator_id", out var operatorId) || operatorId.ValueKind == System.Text.Json.JsonValueKind.Null)
-            return Results.Ok(Array.Empty<object>());
-        await using var cmd = store.CreateCommand("SELECT id,trip_id,operator_id,vehicle_id,driver_id,starts_at,ends_at,status FROM trip_assignments WHERE driver_id=@id AND operator_id=@op AND status IN ('ASSIGNED','ACCEPTED') ORDER BY starts_at LIMIT 100");
-        cmd.Parameters.AddWithValue("id", StaffAccess.AccountId(request));
-        cmd.Parameters.AddWithValue("op", long.Parse(operatorId.GetString()!, CultureInfo.InvariantCulture));
-        return Results.Ok(await ApiHost.ReadRows(cmd));
-    }
-    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return Results.StatusCode(503); }
+    var (operatorId, scopeError) = await DriverScopeAsync(request, clients);
+    if (scopeError is not null) return scopeError;
+    if (operatorId is null) return Results.Ok(Array.Empty<object>());
+    await using var cmd = store.CreateCommand("SELECT id,trip_id,operator_id,vehicle_id,driver_id,starts_at,ends_at,status FROM trip_assignments WHERE driver_id=@id AND operator_id=@op AND status IN ('ASSIGNED','ACCEPTED') ORDER BY starts_at LIMIT 100");
+    cmd.Parameters.AddWithValue("id", StaffAccess.AccountId(request)); cmd.Parameters.AddWithValue("op", operatorId.Value);
+    return Results.Ok(await ApiHost.ReadRows(cmd));
 });
+app.MapPost("/assignments/{id:long}/accept", async Task<IResult> (long id, HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource store) =>
+    await ChangeAssignment(id, "ACCEPTED", request, clients, store));
+app.MapPost("/assignments/{id:long}/decline", async Task<IResult> (long id, HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource store) =>
+    await ChangeAssignment(id, "DECLINED", request, clients, store));
 app.Run();
 
 static async Task<Dictionary<string, object?>?> Existing(NpgsqlDataSource store, Guid key)
@@ -132,5 +135,59 @@ static async Task<Dictionary<string, object?>?> Existing(NpgsqlDataSource store,
     await using var cmd = store.CreateCommand("SELECT * FROM trip_assignments WHERE idempotency_key=@key");
     cmd.Parameters.AddWithValue("key", key); var rows = await ApiHost.ReadRows(cmd);
     return rows.Count == 0 ? null : rows[0];
+}
+static async Task<(long? OperatorId, IResult? Error)> DriverScopeAsync(HttpRequest request, IHttpClientFactory clients)
+{
+    using var scopeRequest = new HttpRequestMessage(HttpMethod.Get, $"/internal/drivers/{StaffAccess.AccountId(request)}/scope");
+    scopeRequest.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));
+    try
+    {
+        using var response = await clients.CreateClient("driver-scope").SendAsync(scopeRequest);
+        if (!response.IsSuccessStatusCode) return (null, Results.StatusCode(503));
+        using var payload = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        if (!payload.RootElement.GetProperty("auth_active").GetBoolean()) return (null, Results.Forbid());
+        if (!payload.RootElement.TryGetProperty("operator_id", out var value) || value.ValueKind == System.Text.Json.JsonValueKind.Null)
+            return (null, null);
+        return (long.Parse(value.GetString()!, CultureInfo.InvariantCulture), null);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return (null, Results.StatusCode(503)); }
+}
+static async Task<IResult> ChangeAssignment(long id, string target, HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource store)
+{
+    var error = await StaffAccess.RequireAsync(request, clients, "DRIVER"); if (error is not null) return error;
+    if (id < 1) return Results.BadRequest();
+    var (operatorId, scopeError) = await DriverScopeAsync(request, clients);
+    if (scopeError is not null) return scopeError;
+    if (operatorId is null) return Results.NotFound();
+    await using var connection = await store.OpenConnectionAsync();
+    await using var transaction = await connection.BeginTransactionAsync();
+    await using var read = new NpgsqlCommand("SELECT id,trip_id,driver_id,operator_id,vehicle_id,status FROM trip_assignments WHERE id=@id FOR UPDATE", connection, transaction);
+    read.Parameters.AddWithValue("id", id);
+    var rows = await ApiHost.ReadRows(read);
+    if (rows.Count == 0) return Results.NotFound();
+    var row = rows[0];
+    if (long.Parse(row["driver_id"]!.ToString()!, CultureInfo.InvariantCulture) != StaffAccess.AccountId(request)
+        || long.Parse(row["operator_id"]!.ToString()!, CultureInfo.InvariantCulture) != operatorId) return Results.NotFound();
+    var status = row["status"]!.ToString()!;
+    if (status == target) return Results.Ok(new { id, status });
+    if (status != "ASSIGNED") return Results.Conflict(new { error = "Assignment transition rejected" });
+    await using var update = new NpgsqlCommand("UPDATE trip_assignments SET status=@status WHERE id=@id", connection, transaction);
+    update.Parameters.AddWithValue("id", id); update.Parameters.AddWithValue("status", target);
+    await update.ExecuteNonQueryAsync();
+    if (target == "DECLINED")
+    {
+        await using var release = new NpgsqlCommand("UPDATE resource_reservations SET active=false WHERE assignment_id=@id AND active", connection, transaction);
+        release.Parameters.AddWithValue("id", id); await release.ExecuteNonQueryAsync();
+    }
+    await using var history = new NpgsqlCommand("INSERT INTO assignment_history(assignment_id,from_status,to_status,actor_id) VALUES (@id,@from,@to,@actor)", connection, transaction);
+    history.Parameters.AddWithValue("id", id); history.Parameters.AddWithValue("from", status);
+    history.Parameters.AddWithValue("to", target); history.Parameters.AddWithValue("actor", StaffAccess.AccountId(request));
+    await history.ExecuteNonQueryAsync();
+    await OutboxInfrastructure.EnqueueAsync(connection, transaction, "dispatch", target == "ACCEPTED" ? "assignment.accepted" : "assignment.declined", id,
+        new { assignment_id = id, trip_id = long.Parse(row["trip_id"]!.ToString()!, CultureInfo.InvariantCulture),
+            driver_id = StaffAccess.AccountId(request), operator_id = operatorId.Value,
+            vehicle_id = long.Parse(row["vehicle_id"]!.ToString()!, CultureInfo.InvariantCulture), status = target });
+    await transaction.CommitAsync();
+    return Results.Ok(new { id, status = target });
 }
 public sealed record AssignmentInput([property: JsonPropertyName("driver_id")] long DriverId, [property: JsonPropertyName("vehicle_id")] long VehicleId);

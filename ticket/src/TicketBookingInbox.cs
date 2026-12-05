@@ -28,11 +28,12 @@ public sealed class TicketBookingInbox : IOutboxBusinessHandler
         {
             var itemId = long.Parse(item.GetProperty("booking_item_id").ToString(), CultureInfo.InvariantCulture);
             var seatCode = item.GetProperty("seat_code").GetString()!;
+            var passengerName = item.TryGetProperty("passenger_name", out var nameElement) ? nameElement.GetString() : null;
             if (itemId < 1 || string.IsNullOrWhiteSpace(seatCode) || seatCode.Length > 20)
                 throw new InvalidOperationException("Invalid booking item in confirmed event");
             await using var insert = new NpgsqlCommand("""
-                INSERT INTO tickets(booking_id,booking_item_id,user_id,trip_id,seat_code)
-                VALUES (@booking,@item,@user,@trip,@seat)
+                INSERT INTO tickets(booking_id,booking_item_id,user_id,trip_id,seat_code,passenger_name)
+                VALUES (@booking,@item,@user,@trip,@seat,@name)
                 ON CONFLICT (booking_item_id) DO NOTHING RETURNING id
                 """, connection, transaction);
             insert.Parameters.AddWithValue("booking", bookingId);
@@ -40,6 +41,7 @@ public sealed class TicketBookingInbox : IOutboxBusinessHandler
             insert.Parameters.AddWithValue("user", userId);
             insert.Parameters.AddWithValue("trip", tripId);
             insert.Parameters.AddWithValue("seat", seatCode);
+            insert.Parameters.AddWithValue("name", (object?)passengerName ?? DBNull.Value);
             var created = await insert.ExecuteScalarAsync();
             if (created is long ticketId)
             {
@@ -54,13 +56,21 @@ public sealed class TicketBookingInbox : IOutboxBusinessHandler
             else
             {
                 await using var prior = new NpgsqlCommand("""
-                    SELECT booking_id,user_id,trip_id,seat_code FROM tickets WHERE booking_item_id=@item
+                    SELECT booking_id,user_id,trip_id,seat_code,passenger_name FROM tickets WHERE booking_item_id=@item
                     """, connection, transaction);
                 prior.Parameters.AddWithValue("item", itemId);
                 await using var reader = await prior.ExecuteReaderAsync();
                 if (!await reader.ReadAsync() || reader.GetInt64(0) != bookingId || reader.GetInt64(1) != userId
                     || reader.GetInt64(2) != tripId || reader.GetString(3) != seatCode)
                     throw new InvalidOperationException("Booking item was already ticketed with different identity");
+                if (reader.IsDBNull(4) && !string.IsNullOrEmpty(passengerName))
+                {
+                    await reader.DisposeAsync();
+                    await using var backfillName = new NpgsqlCommand("UPDATE tickets SET passenger_name=@name WHERE booking_item_id=@item AND passenger_name IS NULL", connection, transaction);
+                    backfillName.Parameters.AddWithValue("name", passengerName);
+                    backfillName.Parameters.AddWithValue("item", itemId);
+                    await backfillName.ExecuteNonQueryAsync();
+                }
             }
         }
     }

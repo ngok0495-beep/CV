@@ -1,10 +1,46 @@
-﻿<mat-toolbar>
-  <span>BusBooking</span>
-</mat-toolbar>
-<main class="shell">
-  <p class="status">Phase 0 · Giao diện nền tảng</p>
-  <h1>BusBooking</h1>
-  <p>Đây là giao diện nền tảng Angular. Kết nối đăng nhập và tìm chuyến qua API Gateway sẽ được triển khai sau khi hợp đồng API và bảo mật được kiểm thử.</p>
-  <button mat-flat-button disabled>Đăng nhập sẽ được mở ở Phase 1</button>
+<header><strong>BusBooking</strong><span>Trang điều hành tài xế</span>@if (token) { <button type="button" (click)="logout()">Đăng xuất</button> }</header>
+<main>
+  @if (!token) {
+    <section class="card login"><h1>Đăng nhập tài xế</h1>
+      <form (ngSubmit)="login()"><label>Email<input type="email" name="email" [(ngModel)]="email" required autocomplete="username"></label>
+        <label>Mật khẩu<input type="password" name="password" [(ngModel)]="password" required autocomplete="current-password"></label>
+        <button type="submit" [disabled]="busy">Đăng nhập</button></form>
+    </section>
+  } @else {
+    <div class="heading"><h1>Lịch chuyến</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <div class="layout"><section class="card"><h2>Phân công</h2>
+      @for (item of assignments; track item.id) {
+        <button class="assignment" type="button" (click)="select(item)" [class.active]="selected?.id === item.id">
+          <strong>Chuyến #{{ item.trip_id }}</strong><span>{{ item.starts_at | date:'short' }}</span><small>{{ item.status }}</small>
+        </button>
+      } @empty { <p>Chưa có chuyến được phân công.</p> }
+    </section>
+    @if (selected && details) {
+      <section class="card details"><h2>Chuyến #{{ selected.trip_id }}</h2>
+        <p>{{ details.trip['origin_city'] }} → {{ details.trip['destination_city'] }}</p>
+        <p>Xe: {{ details.trip['bus_plate'] }} · Trạng thái: <strong>{{ details.trip['status'] }}</strong></p>
+        <p>Khởi hành dự kiến: {{ details.trip['departure_time'] | date:'medium' }}</p>
+        @if (selected.status === 'ASSIGNED') {
+          <div class="actions"><button (click)="assignmentAction('accept')" [disabled]="busy">Nhận chuyến</button>
+            <button class="secondary" (click)="assignmentAction('decline')" [disabled]="busy">Từ chối</button></div>
+        }
+        @if (selected.status === 'ACCEPTED') {
+          <h3>Danh sách hành khách</h3><p class="hint">Chỉ hiển thị ghế, tên và trạng thái vé.</p>
+          <ul>@for (passenger of manifest; track passenger.seat_code) {
+            <li><strong>{{ passenger.seat_code }}</strong> {{ passenger.passenger_name || 'Chưa có tên' }} · {{ passenger.status }}</li>
+          } @empty { <li>Chưa có vé.</li> }</ul>
+          <div class="actions">
+            @if (details.trip['status'] === 'BOARDING') { <button (click)="tripAction('depart')" [disabled]="busy">Khởi hành</button> }
+            @if (details.trip['status'] === 'DEPARTED') { <button (click)="tripAction('complete')" [disabled]="busy">Hoàn thành</button> }
+          </div>
+          <h3>Báo sự cố</h3><form (ngSubmit)="reportIncident()">
+            <label>Loại sự cố<input name="kind" [(ngModel)]="incidentKind" maxlength="30" required></label>
+            <label>Mô tả<textarea name="description" [(ngModel)]="incidentDescription" maxlength="1000" required></textarea></label>
+            <button type="submit" [disabled]="busy">Gửi báo cáo</button></form>
+        }
+      </section>
+    }
+    </div>
+  }
+  @if (message) { <p class="message" role="status">{{ message }}</p> }
 </main>
-<router-outlet />

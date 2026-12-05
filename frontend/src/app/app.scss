@@ -1,4 +1,23 @@
-.shell { max-width: 960px; margin: 0 auto; padding: 3rem 1.25rem; }
-h1 { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.1; }
-p { line-height: 1.6; max-width: 650px; }
-.status { color: #436079; font-weight: 600; }
+:host { display: block; }
+header { display: flex; align-items: center; gap: 1rem; padding: 1rem max(1rem, calc((100vw - 1100px) / 2)); background: #123651; color: #fff; }
+header strong { font-size: 1.25rem; } header button { margin-left: auto; }
+main { max-width: 1100px; margin: auto; padding: 1.5rem 1rem 4rem; }
+.heading, .actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.heading { justify-content: space-between; }
+.layout { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.card { background: #fff; border: 1px solid #d7e1e7; border-radius: 12px; padding: 1.25rem; box-shadow: 0 2px 12px #1236510b; }
+.login { max-width: 420px; margin: 2rem auto; }
+h1 { margin: .2rem 0 1.2rem; font-size: clamp(1.6rem, 4vw, 2.2rem); }
+h2 { margin: 0 0 1rem; font-size: 1.2rem; } h3 { margin: 1.5rem 0 .5rem; }
+form, label { display: grid; gap: .5rem; } form { gap: 1rem; }
+input, textarea { font: inherit; padding: .7rem; border: 1px solid #9fb4c2; border-radius: 7px; width: 100%; box-sizing: border-box; }
+textarea { min-height: 90px; resize: vertical; }
+button { font: inherit; cursor: pointer; background: #075e8d; color: #fff; border: 1px solid #075e8d; border-radius: 7px; padding: .65rem .9rem; }
+button:disabled { opacity: .55; cursor: wait; } button.secondary, header button { background: transparent; color: inherit; border-color: currentColor; }
+.details button.secondary { color: #075e8d; }
+.assignment { display: flex; flex-direction: column; gap: .2rem; width: 100%; text-align: left; background: #f5f9fc; color: #123651; border-color: #d7e1e7; margin: .5rem 0; }
+.assignment.active { border-color: #075e8d; background: #e4f3fa; }
+.assignment span, .hint { color: #536b79; } .assignment small { font-weight: 700; }
+ul { padding-left: 1.2rem; } li { margin: .45rem 0; }
+.message { background: #e4f3fa; border-left: 4px solid #075e8d; padding: .8rem; }
+@media (max-width: 700px) { .layout { grid-template-columns: 1fr; } header { flex-wrap: wrap; } }

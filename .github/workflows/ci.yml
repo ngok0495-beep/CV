@@ -439,6 +439,39 @@ jobs:
             --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE8_FAULT_TRIP_ID --env PHASE8_FAULT_DRIVER_ID --env PHASE8_FAULT_VEHICLE_ID --env PHASE8_FAULT_KEY \
             --mount "type=bind,src=$PWD/scripts/fault-phase8.mjs,dst=/check.mjs,readonly" \
             node:22-alpine node /check.mjs recover
+      - name: Test Phase 9 Driver dashboard contracts and Trip outage recovery
+        shell: bash
+        run: |
+          state_dir=$(mktemp -d)
+          export PHASE9_FAULT_STATE=/state/fixture.json
+          trap 'docker compose -f compose.demo.yml start trip-api >/dev/null 2>&1 || true; rm -f "$state_dir/fixture.json"; rmdir "$state_dir"' EXIT
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE9_FAULT_STATE \
+            --mount "type=bind,src=$state_dir,dst=/state" \
+            --mount "type=bind,src=$PWD/scripts/integration-phase9.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          trip_id=$(node -p "JSON.parse(require('fs').readFileSync('$state_dir/fixture.json')).tripId")
+          assignment_id=$(node -p "JSON.parse(require('fs').readFileSync('$state_dir/fixture.json')).assignmentId")
+          docker compose -f compose.demo.yml stop trip-api
+          docker run --rm --network phase0_ci_backend \
+            --env PHASE9_FAULT_STATE --env MODE=outage \
+            --mount "type=bind,src=$state_dir,dst=/state,readonly" \
+            --mount "type=bind,src=$PWD/scripts/fault-phase9.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          docker compose -f compose.demo.yml start trip-api
+          matched=0
+          for attempt in $(seq 1 40); do
+            count=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d trip_db -Atc \
+              "SELECT count(*) FROM trip_assignment_snapshots WHERE trip_id=$trip_id AND assignment_id=$assignment_id AND status='ACCEPTED'")
+            if [ "$count" = 1 ]; then matched=1; break; fi
+            sleep 1
+          done
+          test "$matched" = 1
+          docker run --rm --network phase0_ci_backend \
+            --env PHASE9_FAULT_STATE --env MODE=recover \
+            --mount "type=bind,src=$state_dir,dst=/state,readonly" \
+            --mount "type=bind,src=$PWD/scripts/fault-phase9.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
       - name: Test MassTransit v8 with PostgreSQL and RabbitMQ
         run: |
           docker build --progress quiet -f tests/Messaging.Compatibility.Tests/Dockerfile -t phase0-messaging-test .
