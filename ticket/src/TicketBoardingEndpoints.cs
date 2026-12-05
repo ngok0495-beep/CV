@@ -59,6 +59,8 @@ public static class TicketBoardingEndpoints
         catch (RpcException ex) when (ex.StatusCode is StatusCode.DeadlineExceeded or StatusCode.Unavailable) { return Results.StatusCode(503); }
         await using var connection = await db.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
+        await using var gate = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@trip)", connection, transaction);
+        gate.Parameters.AddWithValue("trip", id); await gate.ExecuteNonQueryAsync();
         await using var read = new NpgsqlCommand("SELECT status FROM boarding_sessions WHERE trip_id=@trip FOR UPDATE", connection, transaction);
         read.Parameters.AddWithValue("trip", id);
         var status = (string?)await read.ExecuteScalarAsync();

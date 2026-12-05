@@ -90,12 +90,12 @@ expect(await call(`/driver/trips/${t1}/incidents`, 'POST', { kind: 'DELAY', desc
 expect(await call(`/driver/trips/${t1}/incidents`, 'POST', { kind: 'OTHER', description: 'Different' }, second.token, incidentKey), 409);
 assert.equal(expect(await call(`/admin/trips/${t1}/incidents`, 'GET', undefined, admin), 200).filter(x => String(x.id) === String(incident.id)).length, 1);
 expect(await call(`/admin/trips/${t1}/boarding/close`, 'POST', undefined, admin), 409);
-expect(await call(`/admin/trips/${t1}/boarding/open`, 'POST', undefined, admin), 200);
-expect(await call(`/admin/trips/${t1}/boarding/open`, 'POST', undefined, admin), 200);
+const openings = await Promise.all(Array.from({ length: 20 }, () => call(`/admin/trips/${t1}/boarding/open`, 'POST', undefined, admin)));
+assert.ok(openings.every(result => result.status === 200), JSON.stringify(openings.map(result => result.status)));
 await until(() => call(`/driver/trips/${t1}`, 'GET', undefined, second.token), result => result.status === 200 && result.data.trip.status === 'BOARDING', 'boarding opened projection');
 expect(await call(`/driver/trips/${t1}/depart`, 'POST', undefined, second.token), 409);
-expect(await call(`/admin/trips/${t1}/boarding/close`, 'POST', undefined, admin), 200);
-expect(await call(`/admin/trips/${t1}/boarding/close`, 'POST', undefined, admin), 200);
+const closings = await Promise.all(Array.from({ length: 20 }, () => call(`/admin/trips/${t1}/boarding/close`, 'POST', undefined, admin)));
+assert.ok(closings.every(result => result.status === 200), JSON.stringify(closings.map(result => result.status)));
 await until(() => call(`/driver/trips/${t1}/depart`, 'POST', undefined, second.token), result => result.status === 200, 'closed boarding barrier');
 expect(await call(`/driver/trips/${t1}/depart`, 'POST', undefined, second.token), 200);
 expect(await call(`/driver/trips/${t1}/complete`, 'POST', undefined, second.token), 200);
