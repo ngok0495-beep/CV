@@ -1,6 +1,6 @@
 # D27: Driver and Employee ownership and provisioning
 
-Status: Phase 7 implementation; acceptance depends on CI.
+Status: Accepted in Phase 7 on 2026-12-05; [CI run 47480609511](https://github.com/ngok0495-beep/CV/actions/runs/47480609511) passed.
 
 Auth owns staff credentials, roles and active status. Driver owns driver profiles and verified driving licenses in `driver_db`. Employee owns employee profiles and shifts in `employee_db`. Each service uses its own PostgreSQL role. An Admin creates a staff account in Auth; the account and `account.provisioned` outbox event commit in one transaction. Existing staff accounts receive an idempotent startup backfill. Driver and Employee apply events through transactional inboxes, using event time to reject older account status updates. No operator is inferred from email or role.
 

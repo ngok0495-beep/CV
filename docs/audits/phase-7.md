@@ -1,4 +1,4 @@
-# Phase 7 audit (open; local checks passed, CI pending)
+# Phase 7 audit (accepted)
 
 Scope: Driver and Employee services, Auth provisioning, license and shift rules, and operator scope. Phase 8 must wait for acceptance.
 
@@ -6,11 +6,11 @@ Phase 6 source commit `d7fc237` passed [CI run 47455555365](https://github.com/n
 
 ## Acceptance checklist
 
-- [ ] Driver and Employee have separate databases and service identities; existing staff accounts are provisioned idempotently from Auth outbox without assigning an operator implicitly.
-- [ ] Admin can bind each staff profile to a valid operator; Driver license expiry and account disable prevent eligibility; Employee shifts enforce operator scope and reject overlap.
-- [ ] A Driver/Employee cannot access another account's profile or another operator's shift. A disabled account loses access even with an older JWT.
-- [ ] Restore/build, local unit/integration/smoke tests and Compose pass; existing Phase 0–6 tests remain green.
-- [ ] GitHub Actions passes Phase 0–7 regression, provisioning outage/replay, license/shift and tenant tests. Exact CI evidence is required before acceptance.
+- [x] Driver and Employee have separate databases and service identities; existing staff accounts are provisioned idempotently from Auth outbox without assigning an operator implicitly.
+- [x] Admin can bind each staff profile to a valid operator; Driver license expiry and account disable prevent eligibility; Employee shifts enforce operator scope and reject overlap.
+- [x] A Driver/Employee cannot access another account's profile or another operator's shift. A disabled account loses access even with an older JWT.
+- [x] Restore/build, local unit/integration/smoke tests and Compose pass; existing Phase 0–6 tests remain green.
+- [x] GitHub Actions passes Phase 0–7 regression, provisioning outage/replay, license/shift and tenant tests. Exact CI evidence is required before acceptance.
 
 ## Local evidence, 2026-12-05
 
@@ -22,4 +22,8 @@ Phase 6 source commit `d7fc237` passed [CI run 47455555365](https://github.com/n
 - `scripts/provisioning-fault-phase7.mjs`: passed after Driver container stop, Auth account creation, Driver restart and outbox replay.
 - JSON parse of Gateway config and public OpenAPI passed.
 
-CI Phase 0–7 and full regression have not yet passed on the Phase 7 branch. The checklist remains open until that evidence is recorded.
+## CI evidence
+
+Source commit `2356a96` passed [GitHub Actions run 47480609511](https://github.com/ngok0495-beep/CV/actions/runs/47480609511): .NET restore/build/test, Gateway and proto contracts, NuGet security check, Angular build/test/audit, Compose syntax and smoke, private gRPC, Phase 1–6 regression, Phase 7 provisioning/license/shift/tenant tests, Driver outage/outbox replay, and MassTransit compatibility. The first run `47457964709` failed because the replay test queried Gateway immediately after Driver started and got 502; commit `2356a96` waits for readiness and the rerun passed. No database or Docker volume was removed.
+
+All Phase 7 acceptance criteria are met. Phase 8 Dispatch may start.
