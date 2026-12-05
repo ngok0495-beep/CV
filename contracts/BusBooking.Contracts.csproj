@@ -11,5 +11,6 @@
     <Protobuf Include="grpc/catalog/v1/route_query.proto" GrpcServices="Both" />
     <Protobuf Include="grpc/trip/v1/seat_reservation.proto" GrpcServices="Both" />
     <Protobuf Include="grpc/booking/v1/booking_query.proto" GrpcServices="Both" />
+    <Protobuf Include="grpc/fleet/v1/vehicle_query.proto" GrpcServices="Both" />
   </ItemGroup>
 </Project>

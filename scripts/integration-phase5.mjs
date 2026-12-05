@@ -108,10 +108,10 @@ if (mode === 'pay-only') {
   const operator = expect(await call(gateway, '/admin/operators', 'POST', {
     name: `P5 operator ${suffix}`,
   }, admin), 201);
-  const bus = expect(await call('http://catalog-api:3000', '/buses', 'POST', {
+  const bus = expect(await call('http://fleet-api:3000', '/buses', 'POST', {
     operator_id: Number(operator.id), plate_number: `P5-${suffix}`, bus_type: 'Demo', total_seats: 1,
   }, undefined, true), 201);
-  expect(await call('http://catalog-api:3000', '/seat_templates', 'POST', {
+  expect(await call('http://fleet-api:3000', '/seat_templates', 'POST', {
     bus_id: Number(bus.id), seat_code: 'A1', floor: 1, row_no: 1, col_no: 1,
   }, undefined, true), 201);
   const trip = expect(await call(gateway, '/admin/trips', 'POST', {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using Bus.Api;
 using BusBooking.Contracts.Catalog.V1;
+using BusBooking.Contracts.Fleet.V1;
 using Grpc.Core;
 using Npgsql;
 using NpgsqlTypes;
@@ -22,7 +23,8 @@ public static class TripEndpoints
     }
 
     private static async Task<IResult> CreateTrip(HttpRequest request, CreateTripInput input,
-        NpgsqlDataSource db, RouteQuery.RouteQueryClient catalog, IHttpClientFactory clients)
+        NpgsqlDataSource db, RouteQuery.RouteQueryClient catalog, VehicleQuery.VehicleQueryClient fleet,
+        IHttpClientFactory clients)
     {
         if (request.HttpContext.User.Identity?.IsAuthenticated != true) return Results.Challenge();
         if (!request.HttpContext.User.IsInRole("ADMIN")) return Results.Forbid();
@@ -34,28 +36,35 @@ public static class TripEndpoints
         var key = Environment.GetEnvironmentVariable("INTERNAL_API_KEY")!;
         var metadata = new Metadata { { "x-api-key", key } };
         RouteSnapshot route;
-        BusSnapshot bus;
+        VehicleSnapshot bus;
+        DateTimeOffset departure;
+        DateTimeOffset arrival;
         try
         {
             route = await catalog.GetRouteSnapshotAsync(new GetRouteSnapshotRequest { RouteId = input.RouteId.ToString(CultureInfo.InvariantCulture) },
                 metadata, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: request.HttpContext.RequestAborted);
-            bus = await catalog.GetBusSnapshotAsync(new GetBusSnapshotRequest { BusId = input.BusId.ToString(CultureInfo.InvariantCulture) },
+            departure = input.DepartureTime.ToUniversalTime();
+            arrival = departure.AddMinutes(route.DurationMinutes);
+            if (arrival <= departure || arrival > departure.AddDays(7))
+                return Results.Conflict(new { error = "Invalid route duration" });
+            bus = await fleet.GetVehicleSnapshotAsync(new GetVehicleSnapshotRequest
+            {
+                VehicleId = input.BusId, DepartureAtUtc = departure.ToString("O", CultureInfo.InvariantCulture),
+                ArrivalAtUtc = arrival.ToString("O", CultureInfo.InvariantCulture)
+            },
                 metadata, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: request.HttpContext.RequestAborted);
         }
         catch (RpcException error) when (error.StatusCode is StatusCode.NotFound or StatusCode.FailedPrecondition)
-        { return Results.Conflict(new { error = "Catalog snapshot unavailable" }); }
+        { return Results.Conflict(new { error = "Route or vehicle snapshot unavailable" }); }
         catch (RpcException error) when (error.StatusCode == StatusCode.InvalidArgument)
         { return Results.BadRequest(new { error = "Invalid catalog reference" }); }
         catch (RpcException error) when (error.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded)
         { return Results.StatusCode(503); }
 
-        if (!bus.OperatorActive || bus.Seats.Count == 0 || bus.TotalSeats != bus.Seats.Count
+        if (bus.Seats.Count == 0 || bus.TotalSeats != bus.Seats.Count
             || bus.Seats.Select(seat => seat.SeatCode).Distinct(StringComparer.Ordinal).Count() != bus.Seats.Count)
             return Results.Conflict(new { error = "Bus is inactive or seat layout is incomplete" });
 
-        var departure = input.DepartureTime.ToUniversalTime();
-        var arrival = departure.AddMinutes(route.DurationMinutes);
-        if (arrival <= departure || arrival > departure.AddDays(7)) return Results.Conflict(new { error = "Invalid route duration" });
         var distance = decimal.Parse(route.DistanceKm, CultureInfo.InvariantCulture);
 
         await using var connection = await db.OpenConnectionAsync();
@@ -81,7 +90,7 @@ public static class TripEndpoints
         insert.Parameters.AddWithValue("distance", distance);
         insert.Parameters.AddWithValue("duration", route.DurationMinutes);
         insert.Parameters.AddWithValue("route_version", route.Version);
-        insert.Parameters.AddWithValue("operator_id", long.Parse(bus.OperatorId, CultureInfo.InvariantCulture));
+        insert.Parameters.AddWithValue("operator_id", bus.OperatorId);
         insert.Parameters.AddWithValue("plate", bus.PlateNumber);
         insert.Parameters.AddWithValue("bus_version", bus.Version);
         Dictionary<string, object?> row;

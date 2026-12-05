@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 
 const gateway = 'http://gateway:8080';
-const catalog = 'http://catalog-api:3000';
+const catalog = 'http://fleet-api:3000';
 const key = process.env.INTERNAL_API_KEY;
 assert.ok(key && process.env.ADMIN_SEED_EMAIL && process.env.ADMIN_SEED_PASSWORD);
 

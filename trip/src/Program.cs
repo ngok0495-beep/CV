@@ -1,5 +1,6 @@
 using Bus.Api;
 using BusBooking.Contracts.Catalog.V1;
+using BusBooking.Contracts.Fleet.V1;
 using Grpc.Core;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Npgsql;
@@ -16,6 +17,9 @@ var app = ApiHost.Create(args, "trip", enableBearer: true, configureBuilder: bui
     var catalogAddress = Environment.GetEnvironmentVariable("CATALOG_GRPC_URL")
         ?? throw new InvalidOperationException("CATALOG_GRPC_URL is required");
     builder.Services.AddGrpcClient<RouteQuery.RouteQueryClient>(options => options.Address = new Uri(catalogAddress));
+    var fleetAddress = Environment.GetEnvironmentVariable("FLEET_GRPC_URL")
+        ?? throw new InvalidOperationException("FLEET_GRPC_URL is required");
+    builder.Services.AddGrpcClient<VehicleQuery.VehicleQueryClient>(options => options.Address = new Uri(fleetAddress));
     var authUrl = Environment.GetEnvironmentVariable("AUTH_SERVICE_URL") ?? throw new InvalidOperationException("AUTH_SERVICE_URL is required");
     builder.Services.AddHttpClient("auth-session", client =>
     {

@@ -6,6 +6,17 @@ using Npgsql;
 
 public sealed class RouteQueryGrpcService(NpgsqlDataSource db) : RouteQuery.RouteQueryBase
 {
+    public override async Task<OperatorSnapshot> GetOperatorSnapshot(GetOperatorSnapshotRequest request, ServerCallContext context)
+    {
+        RequireKey(context);
+        if (request.OperatorId < 1) throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid operator"));
+        await using var command = db.CreateCommand("SELECT status FROM operators WHERE id=@id");
+        command.Parameters.AddWithValue("id", request.OperatorId);
+        var status = await command.ExecuteScalarAsync(context.CancellationToken) as string
+            ?? throw new RpcException(new Status(StatusCode.NotFound, "Operator not found"));
+        return new OperatorSnapshot { OperatorId = request.OperatorId, Active = status == "ACTIVE" };
+    }
+
     public override async Task<RouteSnapshot> GetRouteSnapshot(GetRouteSnapshotRequest request, ServerCallContext context)
     {
         RequireKey(context);

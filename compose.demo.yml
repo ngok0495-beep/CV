@@ -8,6 +8,7 @@ services:
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
       USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+      FLEET_DB_PASSWORD: ${FLEET_DB_PASSWORD:?Set FLEET_DB_PASSWORD}
       TRIP_DB_PASSWORD: ${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD}
       BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
@@ -18,6 +19,7 @@ services:
       - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/001-databases.sh:ro
       - ./user/db/user.schema.sql:/schemas/user.schema.sql:ro
       - ./catalog/db/catalog.schema.sql:/schemas/catalog.schema.sql:ro
+      - ./fleet/db/fleet.schema.sql:/schemas/fleet.schema.sql:ro
       - ./trip/db/trip.schema.sql:/schemas/trip.schema.sql:ro
       - ./booking/db/booking.schema.sql:/schemas/booking.schema.sql:ro
       - ./payment/db/payment.schema.sql:/schemas/payment.schema.sql:ro
@@ -121,11 +123,30 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       OUTBOX_TARGETS: http://booking-api:3000/internal/events
       CATALOG_GRPC_URL: http://catalog-api:50051
+      FLEET_GRPC_URL: http://fleet-api:50054
       AUTH_SERVICE_URL: http://auth-api:3000
       LEGACY_TRIP_WRITES: "false"
       GRPC_PORT: 50052
     depends_on:
       postgres: {condition: service_healthy}
+    networks: [backend]
+
+  fleet-api:
+    build: {context: ., dockerfile: fleet/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=fleet_db;Username=fleet_service;Password=${FLEET_DB_PASSWORD:?Set FLEET_DB_PASSWORD}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      CATALOG_GRPC_URL: http://catalog-api:50051
+      CATALOG_SERVICE_URL: http://catalog-api:3000
+      GRPC_PORT: 50054
+    depends_on:
+      postgres: {condition: service_healthy}
+      catalog-api: {condition: service_started}
     networks: [backend]
 
   booking-api:

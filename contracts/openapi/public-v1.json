@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "BusBooking public API", "version": "0.4.0", "description": "Phase 3 Booking hold endpoints with Phase 1/2 contracts." },
+  "info": { "title": "BusBooking public API", "version": "0.6.0", "description": "Public and Admin routes through Phase 6 Fleet." },
   "servers": [{ "url": "/" }],
   "components": {
     "securitySchemes": { "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" } },
@@ -44,6 +44,12 @@
     "/users/{id}": { "get": { "operationId": "getUserProfile", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }], "responses": { "200": { "description": "Own profile or Admin read" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } } } },
     "/users/me": { "get": { "operationId": "getOwnProfile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Own User profile" }, "404": { "description": "No User profile" } } }, "patch": { "operationId": "updateOwnProfile", "security": [{ "bearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProfileUpdate" } } } }, "responses": { "200": { "description": "Own User profile updated" }, "404": { "description": "No User profile" } } } },
     "/users": { "get": { "operationId": "listUserProfilesLegacy", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Admin only legacy alias" }, "403": { "description": "Forbidden" } } } },
-    "/admin/users": { "get": { "operationId": "listUserProfiles", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Admin only" }, "403": { "description": "Forbidden" } } } }
+    "/admin/users": { "get": { "operationId": "listUserProfiles", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Admin only" }, "403": { "description": "Forbidden" } } } },
+    "/admin/vehicles": { "get": { "operationId": "listVehicles", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Admin vehicle list" }, "403": { "description": "Forbidden" } } }, "post": { "operationId": "createVehicle", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Vehicle created" }, "403": { "description": "Forbidden" }, "409": { "description": "Invalid operator or duplicate plate" } } } },
+    "/admin/vehicles/{id}": { "patch": { "operationId": "updateVehicle", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Vehicle updated or retired" }, "404": { "description": "Vehicle not found" } } } },
+    "/admin/vehicles/{id}/maintenance": { "post": { "operationId": "scheduleMaintenance", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Maintenance scheduled" }, "409": { "description": "Overlapping maintenance" } } } },
+    "/admin/seat-layouts": { "get": { "operationId": "listSeatLayouts", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Vehicle seat layout" } } }, "post": { "operationId": "addSeatLayout", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Seat added" }, "409": { "description": "Duplicate seat or position" } } } },
+    "/admin/seat-layouts/{id}": { "patch": { "operationId": "updateSeatLayout", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Seat layout updated; existing Trip snapshots remain unchanged" } } } },
+    "/vehicles/{id}": { "get": { "operationId": "getVehicle", "responses": { "200": { "description": "Public vehicle summary and layout" }, "404": { "description": "Vehicle not found" } } } }
   }
 }

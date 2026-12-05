@@ -165,3 +165,7 @@ Payment đã thêm hosted checkout sandbox, webhook chữ ký HMAC và bảng pr
 ## Phụ lục tiến độ Phase 5 (đã nghiệm thu)
 
 Ticket database/service, QR SVG, inbox phát hành theo unique booking item và Notification job retry đã được triển khai. Bài thử cục bộ xác minh E2E đặt vé, thanh toán sandbox, phát hành một vé, replay 5 lần, chặn người khác đọc QR, và khôi phục gửi email khi Notification khởi động lại. Cutover RabbitMQ/MassTransit v8 cho business stream đã pass với broker outage, Ticket crash và replay. [CI run 47451609153](https://github.com/ngok0495-beep/CV/actions/runs/47451609153) đã pass; Phase 5/V1 hoàn tất. Xem [audit Phase 5](audits/phase-5.md).
+
+## Phụ lục tiến độ Phase 6 (đang kiểm thử)
+
+Fleet database, API Admin và gRPC snapshot đã được triển khai. Catalog đóng ghi xe/sơ đồ, Fleet nhập ID cũ có checkpoint; Trip đọc Fleet cho chuyến mới và giữ snapshot ghế cũ. Kiểm thử cục bộ đã pass quyền Admin, ghế duy nhất, bảo trì chồng lịch, xe nghỉ và snapshot bất biến. [Audit Phase 6](audits/phase-6.md) vẫn mở đến khi CI Phase 0–6 đạt.

@@ -51,7 +51,7 @@ public sealed class IngressBoundaryTests
     [Fact]
     public void BusinessServicesDoNotReferenceEachOther()
     {
-        foreach (var service in new[] { "auth", "user", "catalog", "trip", "booking", "payment", "ticket", "notification" })
+        foreach (var service in new[] { "auth", "user", "catalog", "fleet", "trip", "booking", "payment", "ticket", "notification" })
         {
             var project = Directory.GetFiles(Path.Combine(Root, service), "*.csproj").Single();
             var document = System.Xml.Linq.XDocument.Load(project);
@@ -61,7 +61,7 @@ public sealed class IngressBoundaryTests
             {
                 var normalized = reference.Replace('\\', '/');
                 Assert.True(normalized.Contains("shared/Bus.Api", StringComparison.OrdinalIgnoreCase) ||
-                    ((service == "catalog" || service == "trip" || service == "booking" || service == "payment" || service == "ticket")
+                    ((service == "catalog" || service == "fleet" || service == "trip" || service == "booking" || service == "payment" || service == "ticket")
                         && normalized.Contains("contracts/BusBooking.Contracts", StringComparison.OrdinalIgnoreCase)),
                     $"Unexpected project dependency: {service} -> {normalized}");
             });

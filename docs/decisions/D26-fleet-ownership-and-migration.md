@@ -1,0 +1,9 @@
+# D26: Fleet ownership and Catalog vehicle migration
+
+Status: Phase 6 implementation under CI verification, 2026-12-05.
+
+Fleet becomes the owner of vehicles, seat layouts and maintenance records in `fleet_db`. Catalog remains the owner of operators, routes and stations. Catalog's existing `buses` and `seat_templates` tables remain read-only for migration audit and rollback; no old data or volume is removed. New vehicle and layout writes go to Fleet. Private compatibility POST aliases in Fleet support the existing regression scripts while Admin operations use `/admin/vehicles` and `/admin/seat-layouts` through Gateway.
+
+Before cutover, separate custom-format PostgreSQL archives of Catalog and Trip were saved outside Git. Fleet's first startup reads paginated Catalog resources through the internal API, inserts the same vehicle and layout IDs in one Fleet transaction, advances identity sequences and writes a migration checkpoint. It never writes Catalog data. If Catalog is briefly unavailable, startup retries; a failed transaction can be retried without partial import. Trip's existing seat and vehicle snapshots remain in its own database. Phase 6 checks count and ID reconciliation before acceptance.
+
+Trip now calls Fleet `GetVehicleSnapshot` over private HTTP/2 gRPC for new trips, after obtaining the route duration from Catalog. Fleet checks vehicle status, current operator status, complete layout and overlap with planned maintenance. Trip retains its PostgreSQL exclusion constraint against overlapping trips for the same vehicle. Fleet uses a PostgreSQL exclusion constraint against overlapping planned maintenance intervals. Editing a Fleet layout increments its version and does not alter existing Trip seat snapshots. Dispatch will later own cross-service assignment reservations; Phase 6 checks eligibility before new Trip creation but does not claim an atomic Fleet/Trip reservation transaction.

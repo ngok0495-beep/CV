@@ -51,7 +51,7 @@ async function createTrip() {
   }, admin), 201);
   const operator = expect(await call('/admin/operators', 'POST', { name: `P4 operator ${suffix}` }, admin), 201);
   async function catalog(path, body) {
-    const response = await fetch(`http://catalog-api:3000${path}`, {
+    const response = await fetch(`http://fleet-api:3000${path}`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': process.env.INTERNAL_API_KEY },
       body: JSON.stringify(body),
     });

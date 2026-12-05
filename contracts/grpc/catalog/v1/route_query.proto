@@ -6,6 +6,7 @@ option csharp_namespace = "BusBooking.Contracts.Catalog.V1";
 service RouteQuery {
   rpc GetRouteSnapshot (GetRouteSnapshotRequest) returns (RouteSnapshot);
   rpc GetBusSnapshot (GetBusSnapshotRequest) returns (BusSnapshot);
+  rpc GetOperatorSnapshot (GetOperatorSnapshotRequest) returns (OperatorSnapshot);
 }
 
 message GetRouteSnapshotRequest {
@@ -25,6 +26,12 @@ message RouteSnapshot {
 
 message GetBusSnapshotRequest {
   string bus_id = 1;
+}
+
+message GetOperatorSnapshotRequest { int64 operator_id = 1; }
+message OperatorSnapshot {
+  int64 operator_id = 1;
+  bool active = 2;
 }
 
 message SeatLayout {
