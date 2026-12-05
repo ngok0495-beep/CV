@@ -1,6 +1,6 @@
 # D28: Dispatch assignment reservations
 
-Status: Phase 8 implementation; acceptance depends on CI.
+Status: Accepted in Phase 8 on 2026-12-05; [CI run 47483373707](https://github.com/ngok0495-beep/CV/actions/runs/47483373707) passed.
 
 Dispatch owns `dispatch_db`, `trip_assignments`, `resource_reservations` and `assignment_history`. It does not write Trip, Fleet or Driver tables. Before an Admin assignment, it obtains the scheduled Trip snapshot, vehicle eligibility and driver eligibility through private HTTP/2 gRPC contracts. The vehicle ID in the request must match the Trip snapshot. The three resources must have the same operator. Driver eligibility checks its own license and unavailability records and queries Auth live account status; a disabled account or temporary password requirement fails closed. A missing dependency returns 503 and does not commit an assignment.
 
