@@ -1,6 +1,6 @@
 # D30: Employee counter sale, attendance and ticket check-in
 
-Status: Implemented in Phase 10; acceptance requires a green full CI run.
+Status: Accepted in Phase 10 on 2026-12-05; [CI run 47508603083](https://github.com/ngok0495-beep/CV/actions/runs/47508603083) passed on source commit `316ad73`.
 
 Employee owns shifts and attendance in `employee_db`. Clock-in/out lock the shift row, preserve one attendance record per shift, record actor and UTC timestamps, and reject out-of-order transitions. The private scope endpoint returns the current operator and an active, clocked-in shift only to services holding the internal API key. Each public Employee operation also verifies the live Auth session; operator changes revoke access to prior data.
 
