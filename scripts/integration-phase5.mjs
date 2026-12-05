@@ -49,7 +49,10 @@ if (mode === 'pay-only') {
   } else assert.equal(prior.status, 'CONFIRMED');
   const booking = await poll(async () => expect(await call(gateway, `/bookings/${bookingId}`, 'GET', undefined, token), 200),
     value => value.status === 'CONFIRMED', 'booking confirmation');
-  const tickets = await poll(async () => expect(await call(gateway, '/tickets/me', 'GET', undefined, token), 200),
+  const tickets = await poll(async () => {
+    const response = await call(gateway, '/tickets/me', 'GET', undefined, token);
+    return [502, 503].includes(response.status) ? [] : expect(response, 200);
+  },
     value => value.some(ticket => Number(ticket.booking_id) === bookingId), 'ticket issuance');
   const issued = tickets.filter(ticket => Number(ticket.booking_id) === bookingId);
   assert.equal(issued.length, 1);

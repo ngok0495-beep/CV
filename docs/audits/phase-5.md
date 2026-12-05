@@ -22,3 +22,5 @@ Phase 5 is not accepted yet. D25 records the ticket identity and notification de
 - [ ] CI must prove a positive checkout through Payment's gRPC client and Ticket snapshot verification.
 
 CI run 47449788412 failed in the Phase 5 fault script after QR, replay, Mailpit and RabbitMQ replay checks passed. The `pay-only` Node container lacked `INTERNAL_API_KEY`, so the script's required-env assertion stopped the test before the broker outage was assessed. Both `pay-only` invocations now pass the key. A new CI run is required for acceptance.
+
+CI run 47450810872 passed the Booking gRPC probe, positive checkout, Ticket verification, Notification recovery, RabbitMQ outage and broker replay. Its consumer-crash test restarted Ticket and immediately queried through Gateway; Gateway returned a transient 502 while Ticket started, causing the test helper to fail before polling. The Ticket poll now treats 502/503 as temporary unavailability and retries. This run remains failed; a complete successful rerun is still required.
