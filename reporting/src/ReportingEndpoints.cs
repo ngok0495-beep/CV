@@ -77,7 +77,7 @@ public static class ReportingEndpoints
         var from = (DateTime)row["clock_in_at"]!;
         var to = (DateTime?)row["clock_out_at"] ?? DateTime.UtcNow;
         await using var sales = db.CreateCommand("""
-            SELECT count(*),count(*) FILTER (WHERE b.status='CONFIRMED'),
+            SELECT count(DISTINCT b.booking_id),count(DISTINCT b.booking_id) FILTER (WHERE b.status='CONFIRMED'),
                    coalesce(sum(p.amount) FILTER (WHERE p.status='SUCCEEDED' AND p.currency='VND'),0)
             FROM reporting_bookings b LEFT JOIN reporting_payments p ON p.booking_id=b.booking_id
             WHERE b.employee_id=@employee AND b.operator_id=@operator AND b.created_at>=@from AND b.created_at<=@to
