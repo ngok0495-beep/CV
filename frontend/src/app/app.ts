@@ -278,7 +278,7 @@ export class App implements OnDestroy {
   async loadShiftReport(): Promise<void> {
     if (!this.selectedShiftId) return;
     await this.run(async () => {
-      this.shiftReport = await this.api(`/employee/reports/shift/${this.selectedShiftId}`) as Record<string, string>;
+      this.shiftReport = await this.api(`/employee/reports/shifts/${this.selectedShiftId}`) as Record<string, string>;
     });
   }
 
