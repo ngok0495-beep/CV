@@ -26,6 +26,17 @@ var app = ApiHost.Create(args, "dispatch", true, builder =>
     builder.Services.AddGrpcClient<VehicleQuery.VehicleQueryClient>(o => o.Address = new Uri(Environment.GetEnvironmentVariable("FLEET_GRPC_URL")!));
     builder.Services.AddGrpcClient<DriverEligibility.DriverEligibilityClient>(o => o.Address = new Uri(Environment.GetEnvironmentVariable("DRIVER_GRPC_URL")!));
 });
+app.MapGet("/internal/reporting/driver-trips/{driverId:long}", async Task<IResult> (long driverId, HttpRequest request, NpgsqlDataSource store) =>
+{
+    if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+    await using var command = store.CreateCommand("""
+        SELECT trip_id,operator_id,status,starts_at FROM trip_assignments
+        WHERE driver_id=@driver AND status IN ('ASSIGNED','ACCEPTED','COMPLETED')
+        ORDER BY starts_at DESC LIMIT 1000
+        """);
+    command.Parameters.AddWithValue("driver", driverId);
+    return Results.Ok(await ApiHost.ReadRows(command));
+});
 var db = app.Services.GetRequiredService<NpgsqlDataSource>();
 await using (var schema = db.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "db", "dispatch.schema.sql")))) await schema.ExecuteNonQueryAsync();
 await OutboxInfrastructure.InitializeAsync(app);

@@ -18,11 +18,13 @@ services:
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
       TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
       TRACKING_DB_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD}
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
     volumes:
       - demo_postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/001-databases.sh:ro
       - ./user/db/user.schema.sql:/schemas/user.schema.sql:ro
       - ./tracking/db/tracking.schema.sql:/schemas/tracking.schema.sql:ro
+      - ./reporting/db/reporting.schema.sql:/schemas/reporting.schema.sql:ro
       - ./catalog/db/catalog.schema.sql:/schemas/catalog.schema.sql:ro
       - ./fleet/db/fleet.schema.sql:/schemas/fleet.schema.sql:ro
       - ./driver/db/driver.schema.sql:/schemas/driver.schema.sql:ro
@@ -188,6 +190,10 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=employee_db;Username=employee_service;Password=${EMPLOYEE_DB_PASSWORD:?Set EMPLOYEE_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      OUTBOX_BROKER_TYPES: shift.clocked_in,shift.clocked_out
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -231,7 +237,8 @@ services:
       DATABASE_URL: Host=postgres;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
       OUTBOX_TARGETS: http://payment-api:3000/internal/events,http://ticket-api:3000/internal/events
-      OUTBOX_BROKER_TYPES: booking.confirmed
+      OUTBOX_BROKER_TYPES: booking.confirmed,bookings.upserted
+      OUTBOX_DUAL_TYPES: bookings.upserted
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
@@ -306,7 +313,8 @@ services:
       DRIVER_SERVICE_URL: http://driver-api:3000
       OUTBOX_TARGETS: http://notification-api:3000/internal/events,http://trip-api:3000/internal/events
       EMPLOYEE_SERVICE_URL: http://employee-api:3000
-      OUTBOX_BROKER_TYPES: ticket.issued
+      OUTBOX_BROKER_TYPES: ticket.issued,ticket.checked_in
+      OUTBOX_DUAL_TYPES: ticket.checked_in
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
@@ -337,6 +345,30 @@ services:
       GOOGLE_MAPS_ROUTES_API_KEY: ${GOOGLE_MAPS_ROUTES_API_KEY:-}
     depends_on:
       postgres: {condition: service_healthy}
+    networks: [backend]
+
+  reporting-api:
+    build: {context: ., dockerfile: reporting/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=reporting_db;Username=reporting_service;Password=${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      BOOKING_SERVICE_URL: http://booking-api:3000
+      PAYMENT_SERVICE_URL: http://payment-api:3000
+      TICKET_SERVICE_URL: http://ticket-api:3000
+      EMPLOYEE_SERVICE_URL: http://employee-api:3000
+      DISPATCH_SERVICE_URL: http://dispatch-api:3000
+      DRIVER_SERVICE_URL: http://driver-api:3000
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
     networks: [backend]
 
   gateway:

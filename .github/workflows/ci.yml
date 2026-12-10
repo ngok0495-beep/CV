@@ -40,7 +40,7 @@ jobs:
       - name: Validate demo Compose
         shell: bash
         run: |
-          for name in POSTGRES_ADMIN_PASSWORD AUTH_DB_PASSWORD USER_DB_PASSWORD CATALOG_DB_PASSWORD FLEET_DB_PASSWORD DRIVER_DB_PASSWORD EMPLOYEE_DB_PASSWORD DISPATCH_DB_PASSWORD TRIP_DB_PASSWORD BOOKING_DB_PASSWORD PAYMENT_DB_PASSWORD NOTIFICATION_DB_PASSWORD TICKET_DB_PASSWORD TRACKING_DB_PASSWORD INTERNAL_API_KEY JWT_SECRET MOCK_PAYMENT_SECRET TICKET_QR_SECRET RABBITMQ_USER RABBITMQ_PASSWORD ADMIN_SEED_PASSWORD; do
+          for name in POSTGRES_ADMIN_PASSWORD AUTH_DB_PASSWORD USER_DB_PASSWORD CATALOG_DB_PASSWORD FLEET_DB_PASSWORD DRIVER_DB_PASSWORD EMPLOYEE_DB_PASSWORD DISPATCH_DB_PASSWORD TRIP_DB_PASSWORD BOOKING_DB_PASSWORD PAYMENT_DB_PASSWORD NOTIFICATION_DB_PASSWORD TICKET_DB_PASSWORD TRACKING_DB_PASSWORD REPORTING_DB_PASSWORD INTERNAL_API_KEY JWT_SECRET MOCK_PAYMENT_SECRET TICKET_QR_SECRET RABBITMQ_USER RABBITMQ_PASSWORD ADMIN_SEED_PASSWORD; do
             value=$(openssl rand -hex 32)
             echo "::add-mask::$value"
             printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
@@ -568,6 +568,13 @@ jobs:
             sleep 1
           done
           test "$matched" = 1
+      - name: Test Phase 12 Reporting replay, reconciliation and role scope
+        shell: bash
+        run: |
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD \
+            --mount "type=bind,src=$PWD/scripts/integration-phase12.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
       - name: Show checkout service logs on failure
         if: failure()
         run: docker compose -f compose.demo.yml logs --tail 80 booking-api payment-api postgres || true

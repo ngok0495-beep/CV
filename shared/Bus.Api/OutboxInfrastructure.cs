@@ -117,6 +117,42 @@ public static class OutboxInfrastructure
     public static void MapInbox(WebApplication app)
     {
         var destination = app.Services.GetRequiredService<OutboxSettings>().Source;
+        app.MapGet("/internal/reporting/events", async Task<IResult> (HttpRequest request, NpgsqlDataSource db) =>
+        {
+            if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+            var allowed = destination switch
+            {
+                "payment" => new[] { "payment.succeeded", "payment.refunded" },
+                "booking" => new[] { "bookings.upserted" },
+                "ticket" => new[] { "ticket.issued", "ticket.checked_in" },
+                "employee" => new[] { "shift.clocked_in", "shift.clocked_out" },
+                _ => Array.Empty<string>()
+            };
+            if (allowed.Length == 0) return Results.NotFound();
+            var afterText = request.Query["after"].FirstOrDefault();
+            var idText = request.Query["id"].FirstOrDefault();
+            if (afterText is not null && (!DateTimeOffset.TryParse(afterText, out _) || !Guid.TryParse(idText, out _)))
+                return Results.BadRequest(new { error = "Invalid cursor" });
+            var after = afterText is null ? DateTimeOffset.MinValue : DateTimeOffset.Parse(afterText);
+            var id = afterText is null ? Guid.Empty : Guid.Parse(idText!);
+            await using var command = db.CreateCommand("""
+                SELECT id,source,event_type,aggregate_id,created_at,payload::text
+                FROM outbox_events WHERE event_type=ANY(@types) AND (created_at,id)>(@after,@id)
+                ORDER BY created_at,id LIMIT 100
+                """);
+            command.Parameters.AddWithValue("types", allowed);
+            command.Parameters.AddWithValue("after", after.UtcDateTime);
+            command.Parameters.AddWithValue("id", id);
+            var events = new List<OutboxEnvelope>();
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                using var payload = JsonDocument.Parse(reader.GetString(5));
+                events.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
+                    reader.GetInt64(3), reader.GetDateTime(4), payload.RootElement.Clone()));
+            }
+            return Results.Ok(events);
+        });
         app.MapGet("/internal/refs/{source}/{resource}/{id}", async Task<IResult> (HttpRequest request, string source, string resource, long id, NpgsqlDataSource db) =>
         {
             if (!ApiHost.Authorized(request)) return Results.Json(new { error = "Invalid API key" }, statusCode: 401);

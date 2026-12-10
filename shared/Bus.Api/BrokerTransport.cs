@@ -53,6 +53,10 @@ public sealed class BrokerInboxConsumer(NpgsqlDataSource db, IOutboxBusinessHand
             "ticket" => message.Source == "booking" && message.Type == "booking.confirmed",
             "notification" => message.Source == "ticket" && message.Type == "ticket.issued",
             "tracking" => message.Source == "trip" && message.Type is "trip.departed" or "trip.completed" or "trip.cancelled",
+            "reporting" => (message.Source == "payment" && message.Type is "payment.succeeded" or "payment.refunded")
+                || (message.Source == "booking" && message.Type == "bookings.upserted")
+                || (message.Source == "ticket" && message.Type is "ticket.issued" or "ticket.checked_in")
+                || (message.Source == "employee" && message.Type is "shift.clocked_in" or "shift.clocked_out"),
             _ => false
         };
         if (!interested) return;
