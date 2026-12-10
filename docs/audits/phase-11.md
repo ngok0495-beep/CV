@@ -1,4 +1,4 @@
-# Phase 11 audit (local validation; CI pending)
+# Phase 11 audit (accepted)
 
 Updated: 2026-12-10. Phase 10 was accepted by CI run 47508603083. The user resumed Phase 11 and specified fake GPS, a roughly three-second live update, Driver-only pause/resume and activity logs for all four roles.
 
@@ -18,7 +18,7 @@ Updated: 2026-12-10. Phase 10 was accepted by CI run 47508603083. The user resum
 - [x] Five consecutive SignalR updates through Gateway measured a maximum 32 ms delivery lag from committed `simulatedAt` and a maximum 3,040 ms tick gap. A separate first-ten-point PostgreSQL sample had nine intervals averaging 3.01 seconds, maximum 3.02 seconds. On 2026-12-10, five updates through Nginx and Gateway measured a maximum 24 ms delivery lag and a maximum 3,035 ms tick gap. These are local demo measurements, not a network-wide latency guarantee.
 - [x] Local .NET 10 Docker solution build finished with zero warnings/errors; four architecture tests passed. Angular production build and Compose configuration passed. `integration-phase11.mjs` and `fault-phase11.mjs` passed on the local demo stack.
 - [x] Cross-phase .NET verification on 2026-12-10: 21 C# projects target `net10.0`; 18 .NET Dockerfiles use SDK `10.0.405` and runtime `10.0.16`; `global.json` and CI use SDK `10.0.405`. The new `scripts/check-dotnet10.mjs` gate passes. The full solution, Gateway and four standalone test/probe projects built with zero warnings/errors; four architecture tests passed; `dotnet list BusBooking.sln package --vulnerable --include-transitive` reported no vulnerable packages. The Windows host only has SDK 9; these builds/tests ran in the pinned .NET 10 Docker image.
-- [ ] GitHub Actions run on a committed Phase 11 source revision. The Phase 11 branch is based on `phase10/employee-dashboard`; CI acceptance has not yet been claimed.
+- [x] [GitHub Actions run 48566914672](https://github.com/ngok0495-beep/CV/actions/runs/48566914672) passed on Phase 11 source commit `8e088a375f427319749da3caad8a2b8e0a7aad39` on 2026-12-10. It completed .NET 10 verification/build/tests, NuGet advisory checks, Angular build/browser tests, Compose smoke, Phase 0–10 regression, Phase 11 integration/latency/restart/broker outage, MassTransit compatibility and stack cleanup.
 - [ ] Google Routes live call: no API key or billing project is configured. The default fixed-route calculation was tested.
 - [ ] Browser automation with Playwright. API, WebSocket SignalR handshake/join and Angular production compilation were tested; an automated rendered-browser test was not run locally.
 
@@ -34,4 +34,4 @@ The fresh NuGet audit found `Microsoft.Bcl.Cryptography` 10.0.2 (high severity) 
 
 ## Phase handoff
 
-Phase 11 implementation and local acceptance checks are complete. The pending items above remain explicit: GitHub Actions on a committed source revision, a live Google Routes call with a configured key, and rendered-browser automation. Do not record CI or Google acceptance until those checks actually run. This audit is the Phase 11 handoff record; no Phase 12 work was started.
+Phase 11 meets its acceptance criteria after the successful source CI run above. Optional checks remain explicit: a live Google Routes call requires a configured billing-enabled key, and rendered-browser automation specific to Tracking has not run. The fixed-route simulation and Angular browser test in CI passed. This audit is the Phase 11 handoff record; no Phase 12 work was started.
