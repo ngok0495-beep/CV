@@ -53,7 +53,7 @@ Phase 0: không tự sửa hàng loạt source; audit Program.cs, csproj, schema
 | EM1–7        | Bán vé hộ, check-in QR, báo cáo ca                 | \_\_\_\_ / Chưa xác minh |
 | Concurrency  | Tranh ghế, check-in trùng, hủy/khởi hành đồng thời | \_\_\_\_ / Chưa xác minh |
 | Resilience   | Worker crash, webhook trùng/muộn, service lỗi      | \_\_\_\_ / Chưa xác minh |
-| Tracking | Mô phỏng, Driver pause/resume, restart, event trùng, authorization, nhãn Simulation | Local E2E pass / CI đang chờ |
+| Tracking | Mô phỏng, Driver pause/resume, restart, event trùng, authorization, nhãn Simulation | CI run 48572803431 pass |
 | Release      | CI xanh, backup/restore, dashboard, k6, README     | \_\_\_\_ / Chưa xác minh |
 
 ## 18.6. Backlog pattern theo giai đoạn
@@ -188,7 +188,7 @@ Employee owns shift attendance and current-operator scope. Booking uses the exis
 
 ## Phase 11 Tracking implementation note (2026-12-06)
 
-Tracking owns simulated route/session/location data in its own logical PostgreSQL database. Trip departure/completion is delivered to Tracking via RabbitMQ/MassTransit and a transactional inbox; existing HTTP outbox consumers continue to receive the same event with independent delivery checkpoints. Driver controls pause/resume; Admin controls start/stop and reads role-tagged activity logs. User needs a verified issued ticket, Driver an accepted assignment, Employee the current operator, and all roles a live Auth session. Default fake-GPS route uses 60 points at three-second ticks and SignalR; an optional Google Routes key supplies road distance/polyline without traffic data. Local E2E, broker outage/recovery, restart and measured SignalR latency passed. See [D31](decisions/D31-tracking-simulation.md) and [Phase 11 audit](audits/phase-11.md). [CI run 48566914672](https://github.com/ngok0495-beep/CV/actions/runs/48566914672) passed Phase 0–11; Phase 11 is accepted.
+Tracking owns simulated route/session/location data in its own logical PostgreSQL database. Trip departure/completion is delivered to Tracking via RabbitMQ/MassTransit and a transactional inbox; existing HTTP outbox consumers continue to receive the same event with independent delivery checkpoints. Driver controls pause/resume; Admin controls start/stop and reads role-tagged activity logs. User needs a verified issued ticket, Driver an accepted assignment, Employee the current operator, and all roles a live Auth session. Default fake-GPS route uses 60 points at three-second ticks and SignalR; an optional Google Routes key supplies road distance/polyline without traffic data. Local E2E, broker outage/recovery, restart and measured SignalR latency passed. See [D31](decisions/D31-tracking-simulation.md) and [Phase 11 audit](audits/phase-11.md). [CI run 48572803431](https://github.com/ngok0495-beep/CV/actions/runs/48572803431) passed Phase 0–11; Phase 11 is accepted.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 

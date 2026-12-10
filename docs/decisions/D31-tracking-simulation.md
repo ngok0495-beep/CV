@@ -1,6 +1,6 @@
 # D31: Phase 11 tracking simulation and trip access
 
-Status: Accepted on 2026-12-10 after [CI run 48566914672](https://github.com/ngok0495-beep/CV/actions/runs/48566914672).
+Status: Accepted on 2026-12-10 after [CI run 48572803431](https://github.com/ngok0495-beep/CV/actions/runs/48572803431).
 
 Tracking is a separate service and owns `tracking_db`, simulated route waypoints, session checkpoint, vehicle locations and access/action log. It never reads a device GPS position. A departed Trip writes `trip.departed` to its transactional outbox. The same event is delivered to existing HTTP consumers and published through RabbitMQ/MassTransit to Tracking. The outbox stores separate HTTP and broker delivery timestamps; a one-time cutover marks old delivered events so they are not republished. Tracking's transactional inbox deduplicates event IDs. `trip.completed` ends the session, and the worker also checks the current Trip gRPC snapshot before every tick to fail closed during delayed event delivery.
 
