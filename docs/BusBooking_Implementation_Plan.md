@@ -54,6 +54,7 @@ Phase 0: không tự sửa hàng loạt source; audit Program.cs, csproj, schema
 | Concurrency  | Tranh ghế, check-in trùng, hủy/khởi hành đồng thời | \_\_\_\_ / Chưa xác minh |
 | Resilience   | Worker crash, webhook trùng/muộn, service lỗi      | \_\_\_\_ / Chưa xác minh |
 | Tracking | Mô phỏng, Driver pause/resume, restart, event trùng, authorization, nhãn Simulation | CI run 48572803431 pass |
+| Reporting | Projection, replay, doanh thu, báo cáo ca, đối soát Payment và quyền role/operator | CI run 48582459037 pass |
 | Release      | CI xanh, backup/restore, dashboard, k6, README     | \_\_\_\_ / Chưa xác minh |
 
 ## 18.6. Backlog pattern theo giai đoạn
@@ -189,6 +190,10 @@ Employee owns shift attendance and current-operator scope. Booking uses the exis
 ## Phase 11 Tracking implementation note (2026-12-06)
 
 Tracking owns simulated route/session/location data in its own logical PostgreSQL database. Trip departure/completion is delivered to Tracking via RabbitMQ/MassTransit and a transactional inbox; existing HTTP outbox consumers continue to receive the same event with independent delivery checkpoints. Driver controls pause/resume; Admin controls start/stop and reads role-tagged activity logs. User needs a verified issued ticket, Driver an accepted assignment, Employee the current operator, and all roles a live Auth session. Default fake-GPS route uses 60 points at three-second ticks and SignalR; an optional Google Routes key supplies road distance/polyline without traffic data. Local E2E, broker outage/recovery, restart and measured SignalR latency passed. See [D31](decisions/D31-tracking-simulation.md) and [Phase 11 audit](audits/phase-11.md). [CI run 48572803431](https://github.com/ngok0495-beep/CV/actions/runs/48572803431) passed Phase 0–11; Phase 11 is accepted.
+
+## Phase 12 Reporting implementation note (2026-12-10)
+
+Reporting owns a separate projection database. RabbitMQ/MassTransit and a private source outbox feed supply current and historical Booking, Payment, Ticket and Employee events; an inbox and normalized event ledger make replay and rebuild idempotent. Payment's private aggregate is the independent reconciliation source. Admin revenue/trip/reconciliation, Employee shift and Driver statistics routes enforce role, live session and operator scope. The Employee view uses the projected shift report. The existing demo volume was preserved while adding only `reporting_db`. Local rebuild, Payment outage and role tests passed; [CI run 48582459037](https://github.com/ngok0495-beep/CV/actions/runs/48582459037) passed Phase 0–12 on source commit `1acf1e4`. See [D32](decisions/D32-reporting-projections.md) and [Phase 12 audit](audits/phase-12.md). Phase 12 is accepted; Admin dashboard, central Audit and Redis cache-aside remain in Phase 13.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 
