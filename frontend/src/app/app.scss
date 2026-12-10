@@ -15,6 +15,7 @@ textarea { min-height: 90px; resize: vertical; }
 button { font: inherit; cursor: pointer; background: #075e8d; color: #fff; border: 1px solid #075e8d; border-radius: 7px; padding: .65rem .9rem; }
 button:disabled { opacity: .55; cursor: wait; } button.secondary, header button { background: transparent; color: inherit; border-color: currentColor; }
 .details button.secondary { color: #075e8d; }
+.card button.secondary { color: #075e8d; }
 .assignment { display: flex; flex-direction: column; gap: .2rem; width: 100%; text-align: left; background: #f5f9fc; color: #123651; border-color: #d7e1e7; margin: .5rem 0; }
 .assignment.active { border-color: #075e8d; background: #e4f3fa; }
 .assignment span, .hint { color: #536b79; } .assignment small { font-weight: 700; }
@@ -23,5 +24,12 @@ ul { padding-left: 1.2rem; } li { margin: .45rem 0; }
 .below { margin-top: 1rem; }
 .inline-form { grid-template-columns: minmax(100px, 180px) minmax(180px, 1fr) auto; align-items: end; }
 .report { white-space: pre-wrap; overflow-wrap: anywhere; padding: .75rem; background: #f5f9fc; border-radius: 7px; }
+.tracking { margin-top: 1rem; padding: .8rem; background: #f5f9fc; border-radius: 8px; }
+.tracking h3 { margin-top: 0; }
+.track-line { position: relative; margin: 1.5rem 1rem; height: 5px; background: linear-gradient(90deg, #075e8d, #76bfab); border-radius: 5px; }
+.track-line::before { content: 'A'; position: absolute; left: -1rem; top: -1.5rem; font-weight: 700; }
+.track-line::after { content: 'B'; position: absolute; right: -1rem; top: -1.5rem; font-weight: 700; }
+.track-marker { position: absolute; top: -1.25rem; transform: translateX(-50%); font-size: 1.7rem; }
+.stale { color: #a34900; font-weight: 700; }
 @media (max-width: 700px) { .inline-form { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } header { flex-wrap: wrap; } }

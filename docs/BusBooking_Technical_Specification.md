@@ -257,7 +257,7 @@ Route dưới đây là hợp đồng đích sau Gateway; kiểm tra route hiệ
 | S09 Booking | POST /bookings; GET /bookings/me, /bookings/{id}; POST /bookings/{id}/cancel; POST /employee/bookings | Idempotency key, giá server, bán tại quầy dùng cùng tồn kho |
 | S10 Payment | POST /bookings/{id}/checkout; POST /payments/webhooks/{provider}; GET /payments/{id}; RPC nội bộ RequestRefund hoặc lệnh Saga | Xác minh webhook, số tiền, currency; không lưu thông tin thẻ |
 | S11 Ticket | GET /tickets/me, /tickets/{id}; GET /trips/{id}/manifest; POST /trips/{id}/boarding/open, /close; POST /tickets/check-in | Một vé mỗi booking item; QR khó đoán, check-in nguyên tử, vé hủy không hợp lệ |
-| S12 Tracking | POST /tracking/trips/{id}/start, /pause, /resume, /stop; GET /tracking/trips/{id}/latest, /history, /progress; hub /hubs/tracking | Admin điều khiển demo; Driver xác nhận trạng thái qua Trip; User có vé hợp lệ đọc; kết thúc chuyến thì dừng |
+| S12 Tracking | POST /api/tracking/trips/{id}/start, /pause, /resume, /stop; GET /api/tracking/trips/{id}/latest, /history, /progress; hub /hubs/tracking | Admin start/stop, Driver được phân công pause/resume; User có vé hợp lệ đọc; kết thúc chuyến thì dừng |
 | S13 Notification | GET /notifications/me; PATCH /notifications/{id}/read; worker nội bộ | Retry có giới hạn, dedup theo event/template/recipient |
 | S14 Reporting | GET /admin/reports/revenue, /trips; GET /employee/reports/shifts/{id}; GET /drivers/me/statistics | Đối soát Payment, giới hạn dữ liệu theo role và operator |
 | S15 Audit | GET /admin/audit/events; consumer nội bộ | Append-only, lọc theo thời gian/actor/target, không chứa token hoặc dữ liệu thẻ |
@@ -371,7 +371,7 @@ flowchart TD
 
 ### Khởi hành tự động hoặc thủ công (V4)
 
-Mặc định Manual Start: Driver bấm Start Trip một lần; Trip Service kiểm tra phân công, boarding và chuyển Departed. Event chuẩn là `TripDeparted` (không tạo event TripStarted trùng nghĩa). Tracking tự chạy ở backend, không phụ thuộc tab trình duyệt. Admin có thể pause/resume/stop phiên; Driver chỉ điều khiển trạng thái nghiệp vụ chuyến, Employee không ghi tọa độ.
+Mặc định Manual Start: Driver bấm Start Trip một lần; Trip Service kiểm tra phân công, boarding và chuyển Departed. Event chuẩn là `TripDeparted` (không tạo event TripStarted trùng nghĩa). Tracking tự chạy ở backend, không phụ thuộc tab trình duyệt. Theo yêu cầu Phase 11, chỉ Driver được phân công có thể pause/resume mô phỏng để nghỉ và tiếp tục; Admin start/stop phiên demo. Employee không ghi tọa độ.
 
 Scheduled Start là chế độ demo tùy chọn: Quartz.NET chạy tại Trip Service, gọi cùng use case DepartTrip khi đến giờ UTC và đủ điều kiện; không bỏ qua boarding barrier, phân công hay chính sách khởi hành. Nếu không đủ điều kiện, ghi lý do và chờ xử lý. Job dùng khóa/idempotency theo tripId. Không chạy lịch song song tạo hai lần khởi hành.
 
@@ -401,7 +401,7 @@ AutoStart chỉ điều khiển lịch khởi hành ở Trip; các tham số t�
 
 ### API contract và quyền
 
-Base path qua Gateway: `/api/tracking/trips/{tripId}`. Các route điều khiển chỉ dành cho Admin (audit bắt buộc); Driver/Employee không trực tiếp ghi tọa độ. Start chỉ khi Trip đang chạy; stop là kết thúc phiên mô phỏng, không kết thúc Trip. Khi Trip đã kết thúc không start/resume lại. Reset demo bằng chuyến mẫu mới.
+Base path qua Gateway: `/api/tracking/trips/{tripId}`. Admin được start/stop, Driver được phân công mới được pause/resume; mọi thao tác có audit. Không role nào gửi tọa độ tùy ý. Start chỉ khi Trip đang chạy; stop là kết thúc phiên mô phỏng, không kết thúc Trip. Khi Trip đã kết thúc không start/resume lại. Reset demo bằng chuyến mẫu mới.
 
 | Method | Suffix | Kết quả / quyền |
 |---|---|---|
@@ -925,3 +925,7 @@ Dispatch owns trip assignments and reservation intervals in its own PostgreSQL d
 ## Phase 9 Driver lifecycle implementation note (2026-12-05)
 
 Dispatch remains the owner of assignment state, interval reservations and history. Driver acceptance/decline is row-locked and idempotent; decline releases reservations. Dispatch exposes a key-protected private gRPC assignment snapshot. Trip validates JWT, live Auth session, current operator and accepted assignment before state changes. Trip owns the versioned `SCHEDULED → BOARDING → DEPARTED → COMPLETED` lifecycle, with an inbox-projected Ticket boarding closure required before departure. Trip completion reaches Dispatch through transactional outbox/inbox and releases reservations. Ticket owns the Admin open/close boarding barrier until Phase 10 adds Employee check-in. Driver manifest contains only seat, passenger name and ticket status. The responsive dashboard does not collect GPS. See [D29](decisions/D29-driver-trip-lifecycle.md) and [Phase 9 audit](audits/phase-9.md); [CI run 47486505744](https://github.com/ngok0495-beep/CV/actions/runs/47486505744) accepted Phase 9.
+
+## Phase 11 Tracking implementation note (2026-12-06)
+
+Tracking is a separate PostgreSQL owner. Trip `trip.departed` and `trip.completed` events are delivered through RabbitMQ/MassTransit to its transactional inbox, while legacy HTTP consumers continue through a separately acknowledged outbox channel. A worker advances fake route points every three seconds, persists sequence/checkpoint with a row lock and sends SignalR only after commit. It never collects device GPS. Google Routes distance/polyline is optional when a billing-enabled API key is configured; the local demo uses fixed route anchors and a labeled estimate. The accepted Driver alone pauses/resumes; Admin starts/stops and sees logs for all four roles. API and hub verify live Auth plus Ticket/Dispatch/operator scope. Local build, E2E, broker outage/recovery, restart and latency measurements passed; CI acceptance is pending. See [D31](decisions/D31-tracking-simulation.md) and [Phase 11 audit](audits/phase-11.md).

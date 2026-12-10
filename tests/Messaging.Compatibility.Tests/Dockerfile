@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405
 WORKDIR /src
 COPY tests/Messaging.Compatibility.Tests/Messaging.Compatibility.Tests.csproj tests/Messaging.Compatibility.Tests/
 RUN dotnet restore tests/Messaging.Compatibility.Tests/Messaging.Compatibility.Tests.csproj

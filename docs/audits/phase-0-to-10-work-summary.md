@@ -1,5 +1,7 @@
 # Ghi nhận công việc Phase 0–10
 
+Tài liệu này là bản chốt lịch sử đến Phase 10. Phase 11 đã được tiếp tục; xem [audit Phase 11](phase-11.md) để biết trạng thái mới nhất.
+
 Ngày lập: 2026-12-05. Tài liệu này tổng hợp những việc đã thực hiện trong các phiên làm việc trước và Phase 10. Trạng thái nghiệm thu dựa trên audit và CI của từng phase; chi tiết kiểm thử nằm trong các audit liên kết bên dưới.
 
 | Phase | Công việc chính | Bằng chứng nghiệm thu |

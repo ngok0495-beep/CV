@@ -13,4 +13,7 @@ message AssignmentTripSnapshot {
   string departure_at_utc = 4;
   string arrival_at_utc = 5;
   string status = 6;
+  int64 route_id = 7;
+  string origin_city = 8;
+  string destination_city = 9;
 }

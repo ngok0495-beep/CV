@@ -17,10 +17,12 @@ services:
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
       TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
+      TRACKING_DB_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD}
     volumes:
       - demo_postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/001-databases.sh:ro
       - ./user/db/user.schema.sql:/schemas/user.schema.sql:ro
+      - ./tracking/db/tracking.schema.sql:/schemas/tracking.schema.sql:ro
       - ./catalog/db/catalog.schema.sql:/schemas/catalog.schema.sql:ro
       - ./fleet/db/fleet.schema.sql:/schemas/fleet.schema.sql:ro
       - ./driver/db/driver.schema.sql:/schemas/driver.schema.sql:ro
@@ -128,6 +130,11 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://dispatch-api:3000/internal/events
+      OUTBOX_BROKER_TYPES: trip.departed,trip.completed
+      OUTBOX_DUAL_TYPES: trip.departed,trip.completed
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
       CATALOG_GRPC_URL: http://catalog-api:50051
       FLEET_GRPC_URL: http://fleet-api:50054
       DISPATCH_GRPC_URL: http://dispatch-api:50056
@@ -188,6 +195,9 @@ services:
       CATALOG_SERVICE_URL: http://catalog-api:3000
       BOOKING_SERVICE_URL: http://booking-api:3000
       TICKET_SERVICE_URL: http://ticket-api:3000
+      TRACKING_UPDATE_INTERVAL_SECONDS: 3
+      TRACKING_STEPS: 60
+      GOOGLE_MAPS_ROUTES_API_KEY: ${GOOGLE_MAPS_ROUTES_API_KEY:-}
     depends_on:
       postgres: {condition: service_healthy}
       catalog-api: {condition: service_started}
@@ -303,6 +313,28 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  tracking-api:
+    build: {context: ., dockerfile: tracking/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=tracking_db;Username=tracking_service;Password=${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      TRIP_GRPC_URL: http://trip-api:50052
+      DISPATCH_GRPC_URL: http://dispatch-api:50056
+      AUTH_SERVICE_URL: http://auth-api:3000
+      TICKET_SERVICE_URL: http://ticket-api:3000
+      DRIVER_SERVICE_URL: http://driver-api:3000
+      EMPLOYEE_SERVICE_URL: http://employee-api:3000
     depends_on:
       postgres: {condition: service_healthy}
     networks: [backend]

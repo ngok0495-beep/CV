@@ -10,7 +10,7 @@ public sealed class TripQueryGrpcService(NpgsqlDataSource db) : TripQuery.TripQu
         if (context.RequestHeaders.GetValue("x-api-key") != Environment.GetEnvironmentVariable("INTERNAL_API_KEY"))
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Invalid internal key"));
         if (request.TripId < 1) throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid trip"));
-        await using var command = db.CreateCommand("SELECT id,operator_id,bus_id,departure_time,arrival_time,status,snapshot_at FROM trips WHERE id=@id");
+        await using var command = db.CreateCommand("SELECT id,operator_id,bus_id,departure_time,arrival_time,status,snapshot_at,route_id,origin_city,destination_city FROM trips WHERE id=@id");
         command.Parameters.AddWithValue("id", request.TripId);
         await using var reader = await command.ExecuteReaderAsync(context.CancellationToken);
         if (!await reader.ReadAsync(context.CancellationToken)) throw new RpcException(new Status(StatusCode.NotFound, "Trip not found"));
@@ -20,7 +20,9 @@ public sealed class TripQueryGrpcService(NpgsqlDataSource db) : TripQuery.TripQu
             TripId = reader.GetInt64(0), OperatorId = reader.GetInt64(1), VehicleId = reader.GetInt64(2),
             DepartureAtUtc = reader.GetDateTime(3).ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
             ArrivalAtUtc = reader.GetDateTime(4).ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
-            Status = reader.GetString(5)
+            Status = reader.GetString(5), RouteId = reader.GetInt64(7),
+            OriginCity = reader.IsDBNull(8) ? "" : reader.GetString(8),
+            DestinationCity = reader.IsDBNull(9) ? "" : reader.GetString(9)
         };
     }
 }

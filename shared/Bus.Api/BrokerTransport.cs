@@ -52,6 +52,7 @@ public sealed class BrokerInboxConsumer(NpgsqlDataSource db, IOutboxBusinessHand
             "booking" => message.Source == "payment" && message.Type.StartsWith("payment.", StringComparison.Ordinal),
             "ticket" => message.Source == "booking" && message.Type == "booking.confirmed",
             "notification" => message.Source == "ticket" && message.Type == "ticket.issued",
+            "tracking" => message.Source == "trip" && message.Type is "trip.departed" or "trip.completed" or "trip.cancelled",
             _ => false
         };
         if (!interested) return;
@@ -94,12 +95,15 @@ public sealed class BrokerOutboxPublisher(NpgsqlDataSource db, OutboxSettings se
         await using var claim = db.CreateCommand("""
             UPDATE outbox_events SET locked_until=now()+interval '30 seconds'
             WHERE id IN (
-                SELECT id FROM outbox_events WHERE delivered_at IS NULL AND next_attempt_at<=now()
+                SELECT id FROM outbox_events WHERE next_attempt_at<=now()
                   AND event_type=ANY(@types) AND (locked_until IS NULL OR locked_until<now())
+                  AND ((event_type=ANY(@dual_types) AND broker_delivered_at IS NULL)
+                    OR (event_type<>ALL(@dual_types) AND delivered_at IS NULL))
                 ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED
             ) RETURNING id,source,event_type,aggregate_id,created_at,payload::text,attempts
             """);
         claim.Parameters.AddWithValue("types", settings.BrokerTypes);
+        claim.Parameters.AddWithValue("dual_types", settings.DualTypes);
         var batch = new List<(BrokerIntegrationEvent Message, int Attempts)>();
         await using (var reader = await claim.ExecuteReaderAsync(token))
             while (await reader.ReadAsync(token))
@@ -120,9 +124,10 @@ public sealed class BrokerOutboxPublisher(NpgsqlDataSource db, OutboxSettings se
                 logger.LogWarning(error, "Broker unavailable for event {EventId}", item.Message.Id);
             }
             await using var update = db.CreateCommand(success
-                ? "UPDATE outbox_events SET delivered_at=now(),locked_until=NULL WHERE id=@id"
+                ? "UPDATE outbox_events SET broker_delivered_at=now(),delivered_at=CASE WHEN event_type=ANY(@dual_types) THEN delivered_at ELSE now() END,locked_until=NULL WHERE id=@id"
                 : "UPDATE outbox_events SET attempts=attempts+1,next_attempt_at=now()+@delay,locked_until=NULL WHERE id=@id");
             update.Parameters.AddWithValue("id", item.Message.Id);
+            if (success) update.Parameters.AddWithValue("dual_types", settings.DualTypes);
             if (!success) update.Parameters.AddWithValue("delay", TimeSpan.FromSeconds(Math.Min(60, 1 << Math.Min(item.Attempts + 1, 6))));
             await update.ExecuteNonQueryAsync(token);
         }

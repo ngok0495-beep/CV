@@ -6,6 +6,50 @@
         <label>Mật khẩu<input type="password" name="password" [(ngModel)]="password" required autocomplete="current-password"></label>
         <button type="submit" [disabled]="busy">Đăng nhập</button></form>
     </section>
+  } @else if (role === 'ADMIN') {
+    <div class="heading"><h1>Giám sát mô phỏng</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <section class="card"><label>Mã chuyến<input type="number" min="1" name="adminTripId" [(ngModel)]="adminTripId"></label>
+      <div class="actions"><button type="button" (click)="chooseAdminTrip()" [disabled]="!adminTripId">Xem chuyến</button>
+        <button type="button" (click)="adminTrackingAction('start')" [disabled]="busy || !adminTripId">Bắt đầu mô phỏng</button>
+        <button type="button" class="secondary" (click)="adminTrackingAction('stop')" [disabled]="busy || !adminTripId">Dừng mô phỏng</button></div>
+      @if (adminTripId) {
+        <section class="tracking"><h2>Vị trí mô phỏng · Simulation</h2>
+          <p class="hint">{{ trackingStatus }}. Vị trí không lấy từ điện thoại tài xế.</p>
+          @if (tracking && tracking.tripId === +adminTripId) {
+            <div class="track-line"><span class="track-marker" [style.left.%]="tracking.progressPercent">🚌</span></div>
+            <p>Tiến độ {{ tracking.progressPercent }}% · {{ tracking.status }}</p>
+            <p>Quãng đường mô phỏng: {{ tracking.distanceTraveledMeters / 1000 | number:'1.1-1' }} / {{ tracking.routeDistanceMeters / 1000 | number:'1.1-1' }} km · {{ tracking.routeSource === 'GOOGLE_ROUTES' ? 'Google Routes' : 'Tuyến demo cố định' }}</p>
+            <p>{{ tracking.latitude }}, {{ tracking.longitude }} · {{ tracking.simulatedAt | date:'medium' }}</p>
+            @if (tracking.stale) { <p class="stale">Vị trí đã cũ; đang chờ cập nhật.</p> }
+          }
+        </section>
+        <h2>Log theo role</h2><button type="button" (click)="loadAdminActions()">Làm mới log</button>
+        <ul>@for (entry of adminActions; track $index) {
+          <li>{{ entry.created_at | date:'medium' }} · {{ entry.actor_role }} #{{ entry.actor_id }} · {{ entry.action }}</li>
+        } @empty { <li>Chưa có log Tracking cho chuyến này.</li> }</ul>
+      }
+    </section>
+  } @else if (role === 'USER') {
+    <div class="heading"><h1>Theo dõi chuyến xe</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <section class="card"><p class="hint">Chỉ vé hợp lệ của bạn mới được xem vị trí mô phỏng.</p>
+      @for (ticket of userTickets; track ticket.id) {
+        <button class="assignment" type="button" (click)="chooseUserTicket(ticket)" [class.active]="userTripId === +ticket.trip_id">
+          <strong>Chuyến #{{ ticket.trip_id }} · Ghế {{ ticket.seat_code }}</strong><small>Vé {{ ticket.status }}</small>
+        </button>
+      } @empty { <p>Chưa có vé.</p> }
+      @if (userTripId) {
+        <section class="tracking"><h2>Vị trí mô phỏng · Simulation</h2>
+          <p class="hint">{{ trackingStatus }}. ETA chỉ là ước lượng demo.</p>
+          @if (tracking && tracking.tripId === userTripId) {
+            <div class="track-line"><span class="track-marker" [style.left.%]="tracking.progressPercent">🚌</span></div>
+            <p>Tiến độ {{ tracking.progressPercent }}% · Điểm {{ tracking.sequence }}</p>
+            <p>Quãng đường mô phỏng: {{ tracking.distanceTraveledMeters / 1000 | number:'1.1-1' }} / {{ tracking.routeDistanceMeters / 1000 | number:'1.1-1' }} km · {{ tracking.routeSource === 'GOOGLE_ROUTES' ? 'Google Routes' : 'Tuyến demo cố định' }}</p>
+            <p>{{ tracking.latitude }}, {{ tracking.longitude }} · {{ tracking.simulatedAt | date:'medium' }}</p>
+            @if (tracking.stale) { <p class="stale">Vị trí đã cũ; đang chờ cập nhật.</p> }
+          }
+        </section>
+      }
+    </section>
   } @else if (role === 'EMPLOYEE') {
     <div class="heading"><h1>Bảng điều khiển nhân viên</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
     <div class="layout"><section class="card"><h2>Ca trực</h2>
@@ -35,6 +79,18 @@
         <label>Điện thoại<input name="passengerPhone" [(ngModel)]="passengerPhone" required></label>
         <button type="submit" [disabled]="busy || !employeeTripId">Giữ ghế và tạo thanh toán</button></form>
       @if (checkoutUrl) { <p><a [href]="checkoutUrl" target="_blank" rel="noopener noreferrer">Mở trang thanh toán sandbox</a></p> }
+      @if (employeeTripId) {
+        <section class="tracking"><h3>Vị trí mô phỏng · Simulation</h3>
+          <p class="hint">{{ trackingStatus }}. Vị trí và ETA chỉ là dữ liệu demo.</p>
+          @if (tracking && tracking.tripId === employeeTripId) {
+            <div class="track-line"><span class="track-marker" [style.left.%]="tracking.progressPercent">🚌</span></div>
+            <p>Tiến độ {{ tracking.progressPercent }}% · Điểm {{ tracking.sequence }} · {{ tracking.status || 'ACTIVE' }}</p>
+            <p>Quãng đường mô phỏng: {{ tracking.distanceTraveledMeters / 1000 | number:'1.1-1' }} / {{ tracking.routeDistanceMeters / 1000 | number:'1.1-1' }} km · {{ tracking.routeSource === 'GOOGLE_ROUTES' ? 'Google Routes' : 'Tuyến demo cố định' }}</p>
+            <p>{{ tracking.latitude }}, {{ tracking.longitude }} · {{ tracking.simulatedAt | date:'medium' }}</p>
+            @if (tracking.stale) { <p class="stale">Vị trí đã cũ; đang chờ cập nhật.</p> }
+          }
+        </section>
+      }
       <h3>Quét mã vé</h3><form (ngSubmit)="checkIn()">
         <label>Nội dung QR<input name="qrPayload" [(ngModel)]="qrPayload" required autocomplete="off"></label>
         <button type="submit" [disabled]="busy || !employeeTripId">Check-in</button></form>
@@ -75,6 +131,22 @@
             @if (details.trip['status'] === 'BOARDING') { <button (click)="tripAction('depart')" [disabled]="busy">Khởi hành</button> }
             @if (details.trip['status'] === 'DEPARTED') { <button (click)="tripAction('complete')" [disabled]="busy">Hoàn thành</button> }
           </div>
+          <section class="tracking"><h3>Vị trí mô phỏng · Simulation</h3>
+            <p class="hint">{{ trackingStatus }}. Vị trí và ETA chỉ là dữ liệu demo.</p>
+            @if (tracking && tracking.tripId === +selected.trip_id && tracking.status === 'ACTIVE') {
+              <button type="button" (click)="trackingAction('pause')" [disabled]="busy">Tạm dừng hành trình</button>
+            }
+            @if (tracking && tracking.tripId === +selected.trip_id && tracking.status === 'PAUSED') {
+              <button type="button" (click)="trackingAction('resume')" [disabled]="busy">Tiếp tục hành trình</button>
+            }
+            @if (tracking && tracking.tripId === +selected.trip_id) {
+              <div class="track-line"><span class="track-marker" [style.left.%]="tracking.progressPercent">🚌</span></div>
+              <p>Tiến độ {{ tracking.progressPercent }}% · Điểm {{ tracking.sequence }} · {{ tracking.status || 'ACTIVE' }}</p>
+              <p>Quãng đường mô phỏng: {{ tracking.distanceTraveledMeters / 1000 | number:'1.1-1' }} / {{ tracking.routeDistanceMeters / 1000 | number:'1.1-1' }} km · {{ tracking.routeSource === 'GOOGLE_ROUTES' ? 'Google Routes' : 'Tuyến demo cố định' }}</p>
+              <p>{{ tracking.latitude }}, {{ tracking.longitude }} · {{ tracking.simulatedAt | date:'medium' }}</p>
+              @if (tracking.stale) { <p class="stale">Vị trí đã cũ; đang chờ cập nhật.</p> }
+            }
+          </section>
           <h3>Báo sự cố</h3><form (ngSubmit)="reportIncident()">
             <label>Loại sự cố<input name="kind" [(ngModel)]="incidentKind" maxlength="30" required></label>
             <label>Mô tả<textarea name="description" [(ngModel)]="incidentDescription" maxlength="1000" required></textarea></label>

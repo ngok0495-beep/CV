@@ -39,4 +39,11 @@ await OutboxInfrastructure.InitializeAsync(app);
 TicketEndpoints.Map(app);
 TicketBoardingEndpoints.Map(app);
 TicketCheckinEndpoints.Map(app);
+app.MapGet("/internal/trips/{tripId:long}/users/{userId:long}/access", async Task<IResult> (long tripId, long userId, HttpRequest request, NpgsqlDataSource db) =>
+{
+    if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+    await using var command = db.CreateCommand("SELECT EXISTS(SELECT 1 FROM tickets WHERE trip_id=@trip AND user_id=@user AND status IN ('ISSUED','CHECKED_IN') AND booking_verified_at IS NOT NULL)");
+    command.Parameters.AddWithValue("trip", tripId); command.Parameters.AddWithValue("user", userId);
+    return Results.Ok(new { allowed = (bool)(await command.ExecuteScalarAsync())! });
+});
 app.Run();

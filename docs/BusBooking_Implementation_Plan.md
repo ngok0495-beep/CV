@@ -53,7 +53,7 @@ Phase 0: không tự sửa hàng loạt source; audit Program.cs, csproj, schema
 | EM1–7        | Bán vé hộ, check-in QR, báo cáo ca                 | \_\_\_\_ / Chưa xác minh |
 | Concurrency  | Tranh ghế, check-in trùng, hủy/khởi hành đồng thời | \_\_\_\_ / Chưa xác minh |
 | Resilience   | Worker crash, webhook trùng/muộn, service lỗi      | \_\_\_\_ / Chưa xác minh |
-| Tracking | Mô phỏng, pause/resume, restart, event trùng, authorization, nhãn Simulation | ____ / Chưa xác minh |
+| Tracking | Mô phỏng, Driver pause/resume, restart, event trùng, authorization, nhãn Simulation | Local E2E pass / CI đang chờ |
 | Release      | CI xanh, backup/restore, dashboard, k6, README     | \_\_\_\_ / Chưa xác minh |
 
 ## 18.6. Backlog pattern theo giai đoạn
@@ -184,4 +184,8 @@ Dispatch now accepts or declines an own assignment under a row lock. Decline rel
 
 ## Phase 10 Employee implementation note (2026-12-05)
 
-Employee owns shift attendance and current-operator scope. Booking uses the existing hold, server price, sandbox Payment and Ticket issuance flow for counter sales while recording both customer and Employee creator. Ticket owns the open/close boarding barrier and one-effect QR check-in under row locks. A cancellation request records `PENDING_REVIEW` without issuing a refund or changing booking state. The Employee dashboard exposes shifts, counter sales, boarding, check-in and a scoped operational shift report. See [D30](decisions/D30-employee-counter-and-checkin.md) and [Phase 10 audit](audits/phase-10.md). [CI run 47508603083](https://github.com/ngok0495-beep/CV/actions/runs/47508603083) passed full Phase 0–10 regression on source commit `316ad73`; Phase 10 is accepted. Phase 11 is paused by user request after Phase 10.
+Employee owns shift attendance and current-operator scope. Booking uses the existing hold, server price, sandbox Payment and Ticket issuance flow for counter sales while recording both customer and Employee creator. Ticket owns the open/close boarding barrier and one-effect QR check-in under row locks. A cancellation request records `PENDING_REVIEW` without issuing a refund or changing booking state. The Employee dashboard exposes shifts, counter sales, boarding, check-in and a scoped operational shift report. See [D30](decisions/D30-employee-counter-and-checkin.md) and [Phase 10 audit](audits/phase-10.md). [CI run 47508603083](https://github.com/ngok0495-beep/CV/actions/runs/47508603083) passed full Phase 0–10 regression on source commit `316ad73`; Phase 10 is accepted. The user resumed Phase 11 on 2026-12-05.
+
+## Phase 11 Tracking implementation note (2026-12-06)
+
+Tracking owns simulated route/session/location data in its own logical PostgreSQL database. Trip departure/completion is delivered to Tracking via RabbitMQ/MassTransit and a transactional inbox; existing HTTP outbox consumers continue to receive the same event with independent delivery checkpoints. Driver controls pause/resume; Admin controls start/stop and reads role-tagged activity logs. User needs a verified issued ticket, Driver an accepted assignment, Employee the current operator, and all roles a live Auth session. Default fake-GPS route uses 60 points at three-second ticks and SignalR; an optional Google Routes key supplies road distance/polyline without traffic data. Local E2E, broker outage/recovery, restart and measured SignalR latency passed. See [D31](decisions/D31-tracking-simulation.md) and [Phase 11 audit](audits/phase-11.md). CI acceptance remains pending.

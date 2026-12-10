@@ -11,7 +11,7 @@ using NpgsqlTypes;
 namespace Bus.Api;
 
 public sealed record OutboxEnvelope(Guid Id, string Source, string Type, long AggregateId, DateTimeOffset OccurredAt, JsonElement Payload);
-public sealed record OutboxSettings(string Source, string[] Targets, string[] BrokerTypes);
+public sealed record OutboxSettings(string Source, string[] Targets, string[] BrokerTypes, string[] DualTypes);
 public interface IOutboxBusinessHandler
 {
     Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message);
@@ -24,8 +24,10 @@ public static class OutboxInfrastructure
         services.AddSingleton(NpgsqlDataSource.Create(connectionString));
         var brokerTypes = (Environment.GetEnvironmentVariable("OUTBOX_BROKER_TYPES") ?? "")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var dualTypes = (Environment.GetEnvironmentVariable("OUTBOX_DUAL_TYPES") ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         services.AddSingleton(new OutboxSettings(source, (Environment.GetEnvironmentVariable("OUTBOX_TARGETS") ?? "")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), brokerTypes));
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), brokerTypes, dualTypes));
         services.AddHttpClient("outbox", client => client.Timeout = TimeSpan.FromSeconds(5));
         services.AddHostedService<OutboxPublisher>();
         if (brokerTypes.Length > 0) services.AddHostedService<BrokerOutboxPublisher>();
@@ -42,6 +44,8 @@ public static class OutboxInfrastructure
                 attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                 locked_until TIMESTAMPTZ
             );
+            ALTER TABLE outbox_events ADD COLUMN IF NOT EXISTS broker_delivered_at TIMESTAMPTZ;
+            CREATE TABLE IF NOT EXISTS outbox_dual_cutovers(event_type TEXT PRIMARY KEY, cutover_at TIMESTAMPTZ NOT NULL DEFAULT now());
             CREATE INDEX IF NOT EXISTS outbox_pending_idx ON outbox_events (next_attempt_at, created_at) WHERE delivered_at IS NULL;
             CREATE INDEX IF NOT EXISTS outbox_aggregate_idx ON outbox_events (source, event_type, aggregate_id);
             CREATE TABLE IF NOT EXISTS inbox_events (
@@ -57,6 +61,20 @@ public static class OutboxInfrastructure
             ALTER TABLE service_refs ADD COLUMN IF NOT EXISTS event_at TIMESTAMPTZ NOT NULL DEFAULT to_timestamp(0);
             """);
         await command.ExecuteNonQueryAsync();
+        foreach (var dualType in app.Services.GetRequiredService<OutboxSettings>().DualTypes)
+        {
+            await using var connection = await db.OpenConnectionAsync();
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using var cutover = new NpgsqlCommand("INSERT INTO outbox_dual_cutovers(event_type) VALUES (@type) ON CONFLICT DO NOTHING RETURNING event_type", connection, transaction);
+            cutover.Parameters.AddWithValue("type", dualType);
+            if (await cutover.ExecuteScalarAsync() is not null)
+            {
+                await using var old = new NpgsqlCommand("UPDATE outbox_events SET broker_delivered_at=delivered_at WHERE event_type=@type AND delivered_at IS NOT NULL AND broker_delivered_at IS NULL", connection, transaction);
+                old.Parameters.AddWithValue("type", dualType);
+                await old.ExecuteNonQueryAsync();
+            }
+            await transaction.CommitAsync();
+        }
         var source = app.Services.GetRequiredService<OutboxSettings>().Source;
         var tables = source switch
         {
@@ -196,13 +214,14 @@ public sealed class OutboxPublisher(NpgsqlDataSource db, OutboxSettings settings
             WHERE id IN (
                 SELECT id FROM outbox_events
                 WHERE delivered_at IS NULL AND next_attempt_at <= now()
-                  AND NOT (event_type = ANY(@broker_types))
+                  AND (NOT (event_type = ANY(@broker_types)) OR event_type = ANY(@dual_types))
                   AND (locked_until IS NULL OR locked_until < now())
                 ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED
             )
             RETURNING id, source, event_type, aggregate_id, created_at, payload::text, attempts
             """);
         claim.Parameters.AddWithValue("broker_types", settings.BrokerTypes);
+        claim.Parameters.AddWithValue("dual_types", settings.DualTypes);
         var batch = new List<(OutboxEnvelope Message, int Attempts)>();
         await using (var reader = await claim.ExecuteReaderAsync(cancellationToken))
             while (await reader.ReadAsync(cancellationToken))

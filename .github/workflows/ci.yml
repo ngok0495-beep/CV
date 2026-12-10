@@ -12,10 +12,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.404'
+          dotnet-version: '10.0.405'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify .NET 10 across services and tests
+        run: node scripts/check-dotnet10.mjs
       - name: Build and test existing services
         run: |
           dotnet restore BusBooking.sln
@@ -38,7 +40,7 @@ jobs:
       - name: Validate demo Compose
         shell: bash
         run: |
-          for name in POSTGRES_ADMIN_PASSWORD AUTH_DB_PASSWORD USER_DB_PASSWORD CATALOG_DB_PASSWORD FLEET_DB_PASSWORD DRIVER_DB_PASSWORD EMPLOYEE_DB_PASSWORD DISPATCH_DB_PASSWORD TRIP_DB_PASSWORD BOOKING_DB_PASSWORD PAYMENT_DB_PASSWORD NOTIFICATION_DB_PASSWORD TICKET_DB_PASSWORD INTERNAL_API_KEY JWT_SECRET MOCK_PAYMENT_SECRET TICKET_QR_SECRET RABBITMQ_USER RABBITMQ_PASSWORD ADMIN_SEED_PASSWORD; do
+          for name in POSTGRES_ADMIN_PASSWORD AUTH_DB_PASSWORD USER_DB_PASSWORD CATALOG_DB_PASSWORD FLEET_DB_PASSWORD DRIVER_DB_PASSWORD EMPLOYEE_DB_PASSWORD DISPATCH_DB_PASSWORD TRIP_DB_PASSWORD BOOKING_DB_PASSWORD PAYMENT_DB_PASSWORD NOTIFICATION_DB_PASSWORD TICKET_DB_PASSWORD TRACKING_DB_PASSWORD INTERNAL_API_KEY JWT_SECRET MOCK_PAYMENT_SECRET TICKET_QR_SECRET RABBITMQ_USER RABBITMQ_PASSWORD ADMIN_SEED_PASSWORD; do
             value=$(openssl rand -hex 32)
             echo "::add-mask::$value"
             printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
@@ -504,6 +506,66 @@ jobs:
             --mount "type=bind,src=$state_dir,dst=/state,readonly" \
             --mount "type=bind,src=$PWD/scripts/fault-phase10.mjs,dst=/check.mjs,readonly" \
             node:22-alpine node /check.mjs
+      - name: Test Phase 11 Tracking simulation, access and SignalR
+        shell: bash
+        run: |
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env INTERNAL_API_KEY \
+            --mount "type=bind,src=$PWD/scripts/integration-phase11.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          state_dir=$(mktemp -d)
+          export PHASE11_RESTART_STATE=/state/fixture.json
+          trap 'docker compose -f compose.demo.yml start rabbitmq >/dev/null 2>&1 || true; rm -f "$state_dir/fixture.json"; rmdir "$state_dir"' EXIT
+          docker run --rm --network phase0_ci_backend --user "$(id -u):$(id -g)" \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env INTERNAL_API_KEY --env PHASE11_RESTART_STATE \
+            --mount "type=bind,src=$state_dir,dst=/state" \
+            --mount "type=bind,src=$PWD/scripts/integration-phase11.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE11_RESTART_STATE \
+            --mount "type=bind,src=$state_dir,dst=/state,readonly" \
+            --mount "type=bind,src=$PWD/scripts/latency-phase11.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          docker run --rm --network phase0_ci_ingress \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE11_RESTART_STATE \
+            --env BASE_URL=http://nginx:8080 \
+            --mount "type=bind,src=$state_dir,dst=/state,readonly" \
+            --mount "type=bind,src=$PWD/scripts/latency-phase11.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          docker compose -f compose.demo.yml restart tracking-api
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE11_RESTART_STATE \
+            --mount "type=bind,src=$state_dir,dst=/state,readonly" \
+            --mount "type=bind,src=$PWD/scripts/fault-phase11.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          docker run --rm --network phase0_ci_backend --user "$(id -u):$(id -g)" \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env INTERNAL_API_KEY --env PHASE11_RESTART_STATE \
+            --mount "type=bind,src=$state_dir,dst=/state" \
+            --mount "type=bind,src=$PWD/scripts/integration-phase11.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          trip_id=$(node -p "JSON.parse(require('fs').readFileSync('$state_dir/fixture.json')).tripId")
+          docker compose -f compose.demo.yml stop rabbitmq
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env PHASE11_RESTART_STATE --env MODE=broker-outage \
+            --mount "type=bind,src=$state_dir,dst=/state,readonly" \
+            --mount "type=bind,src=$PWD/scripts/fault-phase11.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          event_id=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d trip_db -Atc \
+            "SELECT id FROM outbox_events WHERE source='trip' AND event_type='trip.completed' AND aggregate_id=$trip_id ORDER BY created_at DESC LIMIT 1")
+          test -n "$event_id"
+          test "$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d trip_db -Atc \
+            "SELECT broker_delivered_at IS NULL FROM outbox_events WHERE id='$event_id'")" = t
+          docker compose -f compose.demo.yml start rabbitmq
+          matched=0
+          for attempt in $(seq 1 60); do
+            sent=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d trip_db -Atc \
+              "SELECT broker_delivered_at IS NOT NULL AND delivered_at IS NOT NULL FROM outbox_events WHERE id='$event_id'")
+            received=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d tracking_db -Atc \
+              "SELECT count(*) FROM inbox_events WHERE id='$event_id' AND source='trip' AND event_type='trip.completed'")
+            if [ "$sent" = t ] && [ "$received" = 1 ]; then matched=1; break; fi
+            sleep 1
+          done
+          test "$matched" = 1
       - name: Test MassTransit v8 with PostgreSQL and RabbitMQ
         run: |
           docker build --progress quiet -f tests/Messaging.Compatibility.Tests/Dockerfile -t phase0-messaging-test .

@@ -1,6 +1,7 @@
-import { DatePipe, JsonPipe } from '@angular/common';
-import { Component } from '@angular/core';
+import { DatePipe, JsonPipe, DecimalPipe } from '@angular/common';
+import { Component, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
 
 type Assignment = { id: string; trip_id: string; starts_at: string; status: string };
 type Details = { trip: Record<string, string> };
@@ -8,18 +9,20 @@ type Passenger = { seat_code: string; passenger_name: string | null; status: str
 type EmployeeTrip = { id: string; origin_city: string; destination_city: string; departure_time: string; status: string };
 type Shift = { id: string; starts_at: string; ends_at: string; status: string };
 type CounterBooking = { id: string; trip_id: string; status: string; total_amount: string };
+type UserTicket = { id: string; trip_id: string; seat_code: string; status: string };
+type TrackingAction = { actor_id: number; actor_role: string; action: string; created_at: string };
 
 @Component({
   selector: 'app-root',
-  imports: [DatePipe, JsonPipe, FormsModule],
+  imports: [DatePipe, JsonPipe, DecimalPipe, FormsModule],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
-export class App {
+export class App implements OnDestroy {
   email = '';
   password = '';
   token = '';
-  role: 'DRIVER' | 'EMPLOYEE' | '' = '';
+  role: 'ADMIN' | 'DRIVER' | 'EMPLOYEE' | 'USER' | '' = '';
   assignments: Assignment[] = [];
   selected: Assignment | null = null;
   details: Details | null = null;
@@ -31,6 +34,10 @@ export class App {
   employeeTrips: EmployeeTrip[] = [];
   employeeShifts: Shift[] = [];
   counterBookings: CounterBooking[] = [];
+  userTickets: UserTicket[] = [];
+  userTripId = 0;
+  adminTripId = 0;
+  adminActions: TrackingAction[] = [];
   employeeTripId = 0;
   selectedShiftId = 0;
   customerUserId = 0;
@@ -42,6 +49,13 @@ export class App {
   cancelBookingId = 0;
   cancelReason = '';
   shiftReport: Record<string, string> | null = null;
+  tracking: { tripId: number; sequence: number; latitude: number; longitude: number; simulatedAt: string;
+    progressPercent: number; routeDistanceMeters: number; distanceTraveledMeters: number;
+    routeSource: string; status?: string; stale?: boolean; isSimulated: boolean } | null = null;
+  trackingStatus = 'Chưa kết nối';
+  private trackingHub: HubConnection | null = null;
+  private trackingTripId = 0;
+  private staleTimer: ReturnType<typeof setInterval> | null = null;
 
   private async api(path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> {
     const response = await fetch(path, { method, cache: 'no-store', headers: {
@@ -60,9 +74,11 @@ export class App {
       const session = await this.api('/auth/login', 'POST', { email: this.email, password: this.password }) as { token: string };
       this.token = session.token; this.password = '';
       const account = await this.api('/auth/me') as { role: string };
-      if (account.role !== 'DRIVER' && account.role !== 'EMPLOYEE') throw new Error('Trang này dành cho tài xế và nhân viên.');
+      if (account.role !== 'ADMIN' && account.role !== 'DRIVER' && account.role !== 'EMPLOYEE' && account.role !== 'USER')
+        throw new Error('Vai trò này chưa có trang theo dõi.');
       this.role = account.role;
-      await this.api(account.role === 'DRIVER' ? '/drivers/me' : '/employees/me');
+      if (account.role === 'DRIVER' || account.role === 'EMPLOYEE')
+        await this.api(account.role === 'DRIVER' ? '/drivers/me' : '/employees/me');
       await this.refresh();
     } catch (error) { this.logout(); this.message = this.error(error); }
     finally { this.busy = false; }
@@ -70,6 +86,16 @@ export class App {
 
   async refresh(): Promise<void> {
     try {
+      if (this.role === 'ADMIN') {
+        if (this.adminTripId) { await this.loadAdminActions(); void this.watchTrip(this.adminTripId); }
+        return;
+      }
+      if (this.role === 'USER') {
+        this.userTickets = await this.api('/tickets/me') as UserTicket[];
+        if (!this.userTripId && this.userTickets.length) this.userTripId = Number(this.userTickets[0].trip_id);
+        if (this.userTripId) void this.watchTrip(this.userTripId);
+        return;
+      }
       if (this.role === 'EMPLOYEE') {
         const [trips, shifts, bookings] = await Promise.all([
           this.api('/employee/trips'), this.api('/employees/me/shifts'), this.api('/employee/bookings')]);
@@ -77,6 +103,7 @@ export class App {
         this.employeeShifts = shifts as Shift[];
         this.counterBookings = bookings as CounterBooking[];
         if (!this.employeeTripId && this.employeeTrips.length) this.employeeTripId = Number(this.employeeTrips[0].id);
+        if (this.employeeTripId) void this.watchTrip(this.employeeTripId);
         if (!this.selectedShiftId && this.employeeShifts.length) this.selectedShiftId = Number(this.employeeShifts[0].id);
         return;
       }
@@ -84,19 +111,90 @@ export class App {
       if (this.selected) {
         this.selected = this.assignments.find(item => item.id === this.selected?.id) || null;
         if (this.selected) await this.select(this.selected);
-        else { this.details = null; this.manifest = []; }
+        else { this.details = null; this.manifest = []; this.stopTracking(); }
       }
     } catch (error) { this.message = this.error(error); }
   }
 
   async select(item: Assignment): Promise<void> {
     this.selected = item; this.details = null; this.manifest = []; this.message = '';
+    void this.watchTrip(Number(item.trip_id));
     try {
       this.details = await this.api(`/driver/trips/${item.trip_id}`) as Details;
       if (item.status === 'ACCEPTED') this.manifest = await this.api(`/driver/trips/${item.trip_id}/manifest`) as Passenger[];
     } catch (error) { this.message = this.error(error); }
   }
-  chooseEmployeeTrip(item: EmployeeTrip): void { this.employeeTripId = Number(item.id); this.shiftReport = null; }
+  chooseEmployeeTrip(item: EmployeeTrip): void { this.employeeTripId = Number(item.id); this.shiftReport = null; void this.watchTrip(this.employeeTripId); }
+  chooseUserTicket(item: UserTicket): void { this.userTripId = Number(item.trip_id); void this.watchTrip(this.userTripId); }
+  chooseAdminTrip(): void { if (this.adminTripId > 0) { void this.watchTrip(Number(this.adminTripId)); void this.loadAdminActions(); } }
+  async loadAdminActions(): Promise<void> {
+    if (!this.adminTripId || this.role !== 'ADMIN') return;
+    try { this.adminActions = await this.api(`/api/tracking/trips/${this.adminTripId}/actions`) as TrackingAction[]; }
+    catch (error) { this.message = this.error(error); }
+  }
+  async adminTrackingAction(action: 'start' | 'stop'): Promise<void> {
+    if (!this.adminTripId || this.role !== 'ADMIN') return;
+    await this.run(async () => {
+      await this.api(`/api/tracking/trips/${this.adminTripId}/${action}`, 'POST');
+      await this.loadAdminActions();
+      await this.syncTracking(this.adminTripId);
+      this.message = action === 'start' ? 'Đã bắt đầu mô phỏng.' : 'Đã dừng mô phỏng.';
+    });
+  }
+
+  private async watchTrip(tripId: number): Promise<void> {
+    if (this.trackingTripId === tripId && this.trackingHub) { await this.syncTracking(tripId); return; }
+    await this.stopTracking();
+    this.trackingTripId = tripId;
+    this.trackingStatus = 'Đang kết nối';
+    const hub = new HubConnectionBuilder().withUrl('/hubs/tracking', {
+      accessTokenFactory: () => this.token,
+      transport: HttpTransportType.WebSockets | HttpTransportType.LongPolling,
+    }).withAutomaticReconnect([0, 2000, 5000, 10000]).build();
+    this.trackingHub = hub;
+    hub.on('LocationUpdated', (value: typeof this.tracking) => {
+      if (!value || this.trackingTripId !== tripId) return;
+      if (this.tracking && Number(value.sequence) <= Number(this.tracking.sequence)) return;
+      this.tracking = value;
+      this.trackingStatus = 'Đang cập nhật';
+    });
+    hub.onreconnecting(() => { this.trackingStatus = 'Mất kết nối, đang thử lại'; });
+    hub.onreconnected(async () => {
+      try { await hub.invoke('JoinTrip', tripId); await this.syncTracking(tripId); this.trackingStatus = 'Đang cập nhật'; }
+      catch { this.trackingStatus = 'Không thể kết nối lại'; }
+    });
+    hub.onclose(() => { if (this.trackingHub === hub) this.trackingStatus = 'Đã ngắt kết nối'; });
+    try {
+      await hub.start();
+      if (this.trackingHub !== hub) { await hub.stop(); return; }
+      await hub.invoke('JoinTrip', tripId);
+      await this.syncTracking(tripId);
+      this.trackingStatus = 'Đang cập nhật';
+      this.staleTimer = setInterval(() => {
+        if (this.tracking) this.tracking.stale = Date.now() - Date.parse(this.tracking.simulatedAt) > 10000;
+      }, 3000);
+    } catch { this.trackingStatus = 'Chưa có vị trí mô phỏng hoặc không có quyền xem'; }
+  }
+
+  private async syncTracking(tripId: number): Promise<void> {
+    try {
+      const latest = await this.api(`/api/tracking/trips/${tripId}/latest`) as NonNullable<typeof this.tracking>;
+      if (this.trackingTripId === tripId && (!this.tracking || Number(latest.sequence) >= Number(this.tracking.sequence)))
+        this.tracking = latest;
+    } catch { /* A trip may not have departed yet. */ }
+  }
+
+  private async stopTracking(): Promise<void> {
+    this.trackingTripId = 0;
+    this.tracking = null;
+    if (this.staleTimer) clearInterval(this.staleTimer);
+    this.staleTimer = null;
+    const hub = this.trackingHub;
+    this.trackingHub = null;
+    if (hub) await hub.stop();
+  }
+
+  ngOnDestroy(): void { void this.stopTracking(); }
   chooseShift(item: Shift): void { this.selectedShiftId = Number(item.id); this.shiftReport = null; }
 
   async assignmentAction(action: 'accept' | 'decline'): Promise<void> {
@@ -114,6 +212,15 @@ export class App {
       await this.api(`/driver/trips/${this.selected!.trip_id}/${action}`, 'POST');
       await this.select(this.selected!);
       this.message = action === 'depart' ? 'Chuyến đã khởi hành.' : 'Chuyến đã hoàn thành.';
+    });
+  }
+
+  async trackingAction(action: 'pause' | 'resume'): Promise<void> {
+    if (!this.selected || this.role !== 'DRIVER') return;
+    await this.run(async () => {
+      const result = await this.api(`/api/tracking/trips/${this.selected!.trip_id}/${action}`, 'POST') as { status: string };
+      if (this.tracking) this.tracking.status = result.status;
+      this.message = action === 'pause' ? 'Đã tạm dừng mô phỏng hành trình.' : 'Đã tiếp tục mô phỏng hành trình.';
     });
   }
 
@@ -184,7 +291,7 @@ export class App {
     });
   }
 
-  logout(): void { this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.shiftReport = null; this.checkoutUrl = ''; }
+  logout(): void { void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true; this.message = '';
     try { await action(); } catch (error) { this.message = this.error(error); }

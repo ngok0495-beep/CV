@@ -7,8 +7,11 @@ public static class ServiceSessionValidation
 {
     public static async Task<bool> IsActiveAsync(HttpRequest request, IHttpClientFactory clients)
     {
-        if (!AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var bearer)
-            || bearer.Scheme != "Bearer" || string.IsNullOrWhiteSpace(bearer.Parameter)) return false;
+        AuthenticationHeaderValue? bearer;
+        if (!AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out bearer)
+            && request.Path.StartsWithSegments("/hubs/tracking") && request.Query.TryGetValue("access_token", out var token))
+            bearer = new AuthenticationHeaderValue("Bearer", token.ToString());
+        if (bearer?.Scheme != "Bearer" || string.IsNullOrWhiteSpace(bearer.Parameter)) return false;
         using var message = new HttpRequestMessage(HttpMethod.Get, "/internal/auth/session");
         message.Headers.Authorization = bearer;
         message.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));

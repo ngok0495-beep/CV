@@ -35,6 +35,12 @@ public static class ApiHost
             if (Encoding.UTF8.GetByteCount(jwtSecret) < 32) throw new InvalidOperationException("JWT_SECRET must be at least 32 bytes");
             builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
             {
+                options.Events = new JwtBearerEvents { OnMessageReceived = context =>
+                {
+                    if (context.Request.Path.StartsWithSegments("/hubs/tracking") && context.Request.Query.TryGetValue("access_token", out var token))
+                        context.Token = token;
+                    return Task.CompletedTask;
+                }};
                 options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
