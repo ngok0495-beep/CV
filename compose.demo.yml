@@ -195,9 +195,6 @@ services:
       CATALOG_SERVICE_URL: http://catalog-api:3000
       BOOKING_SERVICE_URL: http://booking-api:3000
       TICKET_SERVICE_URL: http://ticket-api:3000
-      TRACKING_UPDATE_INTERVAL_SECONDS: 3
-      TRACKING_STEPS: 60
-      GOOGLE_MAPS_ROUTES_API_KEY: ${GOOGLE_MAPS_ROUTES_API_KEY:-}
     depends_on:
       postgres: {condition: service_healthy}
       catalog-api: {condition: service_started}
@@ -335,6 +332,9 @@ services:
       TICKET_SERVICE_URL: http://ticket-api:3000
       DRIVER_SERVICE_URL: http://driver-api:3000
       EMPLOYEE_SERVICE_URL: http://employee-api:3000
+      TRACKING_UPDATE_INTERVAL_SECONDS: 3
+      TRACKING_STEPS: 60
+      GOOGLE_MAPS_ROUTES_API_KEY: ${GOOGLE_MAPS_ROUTES_API_KEY:-}
     depends_on:
       postgres: {condition: service_healthy}
     networks: [backend]

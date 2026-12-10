@@ -48,7 +48,9 @@ jobs:
           printf '%s=%s\n' ADMIN_SEED_EMAIL phase1-ci-admin@example.test >> "$GITHUB_ENV"
           # GITHUB_ENV values become available in the following step.
       - name: Check Compose syntax
-        run: docker compose -f compose.demo.yml config -q
+        run: |
+          docker compose -f compose.demo.yml config -q
+          docker compose -f compose.demo.yml config --format json | node scripts/check-phase11-compose.mjs
       - name: Smoke demo ingress
         shell: bash
         run: |
