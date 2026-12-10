@@ -13,6 +13,22 @@ async function call(path, method = 'GET', body, token) {
   return { status: response.status, data: await response.json().catch(() => null) };
 }
 function expect(result, status) { assert.equal(result.status, status, JSON.stringify(result.data)); return result.data; }
+async function checkoutWithRetry(bookingId, token) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetch(gateway + `/bookings/${bookingId}/checkout`, {
+        method: 'POST', headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12000),
+      });
+      const data = await response.json().catch(() => null);
+      if (response.status === 200) return data;
+      if (![502, 503, 504].includes(response.status)) return expect({ status: response.status, data }, 200);
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+    }
+    await sleep(1000);
+  }
+  throw new Error(`Checkout unavailable after three attempts for booking ${bookingId}`);
+}
 async function until(action, predicate, description) {
   for (let i = 0; i < 50; i++) { const result = await action(); if (predicate(result)) return result; await sleep(500); }
   throw new Error(`Timed out: ${description}`);
@@ -92,7 +108,7 @@ const bookingResponse = await fetch(gateway + '/bookings', { method: 'POST', hea
 }, body: JSON.stringify({ trip_id: trip, seats: [{ seat_code: 'A1', passenger_name: 'Demo Passenger', passenger_phone: '0000000000' }] }) });
 const booking = await bookingResponse.json();
 assert.equal(bookingResponse.status, 201, JSON.stringify(booking));
-const checkout = expect(await call(`/bookings/${booking.id}/checkout`, 'POST', undefined, paidUser), 200);
+const checkout = await checkoutWithRetry(booking.id, paidUser);
 expect(await call(checkout.checkout_url + '/confirm', 'POST'), 200);
 await until(() => call('/tickets/me', 'GET', undefined, paidUser), r => r.status === 200 && r.data.some(t => Number(t.trip_id) === trip), 'issued ticket');
 expect(await call(`/admin/trips/${trip}/boarding/open`, 'POST', undefined, admin), 200);

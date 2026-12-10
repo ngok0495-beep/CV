@@ -568,6 +568,9 @@ jobs:
             sleep 1
           done
           test "$matched" = 1
+      - name: Show checkout service logs on failure
+        if: failure()
+        run: docker compose -f compose.demo.yml logs --tail 80 booking-api payment-api postgres || true
       - name: Test MassTransit v8 with PostgreSQL and RabbitMQ
         run: |
           docker build --progress quiet -f tests/Messaging.Compatibility.Tests/Dockerfile -t phase0-messaging-test .
