@@ -55,6 +55,7 @@ Phase 0: không tự sửa hàng loạt source; audit Program.cs, csproj, schema
 | Resilience   | Worker crash, webhook trùng/muộn, service lỗi      | \_\_\_\_ / Chưa xác minh |
 | Tracking | Mô phỏng, Driver pause/resume, restart, event trùng, authorization, nhãn Simulation | CI run 48572803431 pass |
 | Reporting | Projection, replay, doanh thu, báo cáo ca, đối soát Payment và quyền role/operator | CI run 48582459037 pass |
+| Audit, Admin dashboard | Log tập trung append-only, lọc correlation/actor/target, Redis cache fallback | CI run 48696049033 pass |
 | Release      | CI xanh, backup/restore, dashboard, k6, README     | \_\_\_\_ / Chưa xác minh |
 
 ## 18.6. Backlog pattern theo giai đoạn
@@ -194,6 +195,10 @@ Tracking owns simulated route/session/location data in its own logical PostgreSQ
 ## Phase 12 Reporting implementation note (2026-12-10)
 
 Reporting owns a separate projection database. RabbitMQ/MassTransit and a private source outbox feed supply current and historical Booking, Payment, Ticket and Employee events; an inbox and normalized event ledger make replay and rebuild idempotent. Payment's private aggregate is the independent reconciliation source. Admin revenue/trip/reconciliation, Employee shift and Driver statistics routes enforce role, live session and operator scope. The Employee view uses the projected shift report. The existing demo volume was preserved while adding only `reporting_db`. Local rebuild, Payment outage and role tests passed; [CI run 48582459037](https://github.com/ngok0495-beep/CV/actions/runs/48582459037) passed Phase 0–12 on source commit `1acf1e4`. See [D32](decisions/D32-reporting-projections.md) and [Phase 12 audit](audits/phase-12.md). Phase 12 is accepted; Admin dashboard, central Audit and Redis cache-aside remain in Phase 13.
+
+## Phase 13 Audit and Admin dashboard implementation note (2026-12-11)
+
+Audit is the fifteenth service and owns an append-only `audit_db`. Gateway supplies a correlation UUID. Authenticated HTTP activity enters a source-local durable outbox; a dedicated publisher sends metadata-only events to Audit's private inbox without blocking business outbox delivery. Admin can filter by time, actor, target, role, source and correlation; the Admin UI combines Audit with Reporting reports. Reporting trip statistics use a projection-versioned Redis cache and return PostgreSQL results when Redis is unavailable. Local four-role, append-only, outage/replay and cache-fallback tests passed. [CI run 48696049033](https://github.com/ngok0495-beep/CV/actions/runs/48696049033) passed Phase 0–13 on source commit `1271054`. See [D33](decisions/D33-audit-and-report-cache.md) and [Phase 13 audit](audits/phase-13.md). Phase 13 is accepted; anonymous login and asynchronous tracing, load/fault hardening and backup/restore remain Phase 14 scope.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 
