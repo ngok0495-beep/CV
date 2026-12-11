@@ -11,6 +11,11 @@ type Shift = { id: string; starts_at: string; ends_at: string; status: string };
 type CounterBooking = { id: string; trip_id: string; status: string; total_amount: string };
 type UserTicket = { id: string; trip_id: string; seat_code: string; status: string };
 type TrackingAction = { actor_id: number; actor_role: string; action: string; created_at: string };
+type RevenueRow = { currency: string; gross_amount: string; refunded_amount: string; net_amount: string; };
+type TripReportRow = { trip_id: string; operator_id: string; booking_count: string; confirmed_count: string;
+  net_revenue_vnd: string; issued_tickets: string; checked_in_tickets: string };
+type AuditRow = { id: string; source: string; actor_id: string; actor_role: string; action: string;
+  resource: string; target_id: string | null; status_code: number; correlation_id: string; occurred_at: string };
 
 @Component({
   selector: 'app-root',
@@ -38,6 +43,19 @@ export class App implements OnDestroy {
   userTripId = 0;
   adminTripId = 0;
   adminActions: TrackingAction[] = [];
+  adminFromDate = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  adminToDate = new Date().toISOString().slice(0, 10);
+  adminOperatorId = '';
+  revenueRows: RevenueRow[] = [];
+  tripReportRows: TripReportRow[] = [];
+  paymentDifference: string | null = null;
+  auditRows: AuditRow[] = [];
+  auditActorId = '';
+  auditTargetId = '';
+  auditRole = '';
+  auditSource = '';
+  auditCorrelation = '';
+  auditCursor: { before: string; before_id: string } | null = null;
   employeeTripId = 0;
   selectedShiftId = 0;
   customerUserId = 0;
@@ -88,6 +106,7 @@ export class App implements OnDestroy {
     try {
       if (this.role === 'ADMIN') {
         if (this.adminTripId) { await this.loadAdminActions(); void this.watchTrip(this.adminTripId); }
+        await this.loadAdminDashboard();
         return;
       }
       if (this.role === 'USER') {
@@ -127,6 +146,68 @@ export class App implements OnDestroy {
   chooseEmployeeTrip(item: EmployeeTrip): void { this.employeeTripId = Number(item.id); this.shiftReport = null; void this.watchTrip(this.employeeTripId); }
   chooseUserTicket(item: UserTicket): void { this.userTripId = Number(item.trip_id); void this.watchTrip(this.userTripId); }
   chooseAdminTrip(): void { if (this.adminTripId > 0) { void this.watchTrip(Number(this.adminTripId)); void this.loadAdminActions(); } }
+
+  private adminPeriod(): string {
+    const from = new Date(`${this.adminFromDate}T00:00:00.000Z`);
+    const to = new Date(`${this.adminToDate}T00:00:00.000Z`);
+    to.setUTCDate(to.getUTCDate() + 1);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to)
+      throw new Error('Khoảng ngày không hợp lệ.');
+    return `from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`;
+  }
+
+  async loadAdminDashboard(): Promise<void> {
+    if (this.role !== 'ADMIN') return;
+    this.busy = true; this.message = '';
+    try {
+      const period = this.adminPeriod();
+      const operator = this.adminOperatorId.trim() ? `&operator_id=${encodeURIComponent(this.adminOperatorId.trim())}` : '';
+      const [revenue, trips] = await Promise.all([
+        this.api(`/admin/reports/revenue?${period}${operator}`) as Promise<{ currencies: RevenueRow[] }>,
+        this.api(`/admin/reports/trips?${period}${operator}`) as Promise<{ trips: TripReportRow[] }>]);
+      this.revenueRows = revenue.currencies;
+      this.tripReportRows = trips.trips;
+      if (!operator) {
+        try {
+          const reconcile = await this.api(`/admin/reports/reconciliation?${period}`) as { difference: string };
+          this.paymentDifference = reconcile.difference;
+        } catch { this.paymentDifference = null; this.message = 'Đối soát Payment tạm thời không khả dụng.'; }
+      } else this.paymentDifference = null;
+      await this.loadAdminAudit(true);
+    } catch (error) { this.message = this.error(error); }
+    finally { this.busy = false; }
+  }
+
+  async loadAdminAudit(reset = true): Promise<void> {
+    if (this.role !== 'ADMIN') return;
+    try {
+      const filters = new URLSearchParams(this.adminPeriod());
+      if (this.auditActorId.trim()) filters.set('actor_id', this.auditActorId.trim());
+      if (this.auditTargetId.trim()) filters.set('target_id', this.auditTargetId.trim());
+      if (this.auditRole) filters.set('role', this.auditRole);
+      if (this.auditSource.trim()) filters.set('source', this.auditSource.trim());
+      if (this.auditCorrelation.trim()) filters.set('correlation_id', this.auditCorrelation.trim());
+      if (!reset && this.auditCursor) {
+        filters.set('before', this.auditCursor.before);
+        filters.set('before_id', this.auditCursor.before_id);
+      }
+      const result = await this.api(`/admin/audit/events?${filters}`) as
+        { items: AuditRow[]; next_cursor: { before: string; before_id: string } | null };
+      this.auditRows = reset ? result.items : [...this.auditRows, ...result.items];
+      this.auditCursor = result.next_cursor;
+    } catch (error) { this.message = this.error(error); }
+  }
+
+  async rebuildReports(): Promise<void> {
+    if (this.role !== 'ADMIN') return;
+    this.busy = true;
+    try {
+      const result = await this.api('/admin/reports/rebuild', 'POST') as { replayed_events: number };
+      await this.loadAdminDashboard();
+      this.message = `Đã dựng lại ${result.replayed_events} sự kiện báo cáo.`;
+    } catch (error) { this.message = this.error(error); }
+    finally { this.busy = false; }
+  }
   async loadAdminActions(): Promise<void> {
     if (!this.adminTripId || this.role !== 'ADMIN') return;
     try { this.adminActions = await this.api(`/api/tracking/trips/${this.adminTripId}/actions`) as TrackingAction[]; }

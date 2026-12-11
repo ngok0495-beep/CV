@@ -43,10 +43,15 @@ public static class ReportingEndpoints
             note = "Amounts use the latest payment status; refunded payments have zero net revenue." });
     }
 
-    private static async Task<IResult> Trips(HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource db)
+    private static async Task<IResult> Trips(HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource db, ReportingTripCache cache)
     {
         var denied = await StaffAccess.RequireAsync(request, clients, "ADMIN"); if (denied is not null) return denied;
         if (!Window(request, out var from, out var to, out var operatorId)) return Results.BadRequest();
+        await using var versionQuery = db.CreateCommand("SELECT version FROM reporting_projection_version WHERE id=1");
+        var version = (long)(await versionQuery.ExecuteScalarAsync())!;
+        var key = $"trips:v1:{version}:{from.UtcTicks}:{to.UtcTicks}:{operatorId?.ToString() ?? "all"}";
+        var cached = await cache.GetAsync(key, request.HttpContext.RequestAborted);
+        if (cached is not null) return Results.Content(cached, "application/json");
         await using var command = db.CreateCommand("""
             SELECT b.trip_id,b.operator_id,count(DISTINCT b.booking_id) AS booking_count,
                 count(DISTINCT b.booking_id) FILTER (WHERE b.status='CONFIRMED') AS confirmed_count,
@@ -59,7 +64,10 @@ public static class ReportingEndpoints
             """);
         command.Parameters.AddWithValue("from", from.UtcDateTime); command.Parameters.AddWithValue("to", to.UtcDateTime);
         command.Parameters.Add(new Npgsql.NpgsqlParameter("operator", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = (object?)operatorId ?? DBNull.Value });
-        return Results.Ok(new { from, to, operator_id = operatorId, trips = await ApiHost.ReadRows(command) });
+        var result = System.Text.Json.JsonSerializer.Serialize(new
+            { from, to, operator_id = operatorId, trips = await ApiHost.ReadRows(command) });
+        await cache.SetAsync(key, result, request.HttpContext.RequestAborted);
+        return Results.Content(result, "application/json");
     }
 
     private static async Task<IResult> Shift(long id, HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource db)
@@ -192,6 +200,8 @@ public static class ReportingEndpoints
             }
         foreach (var item in events)
             await ReportingInbox.ProjectAsync(connection, transaction, item.Id, item.Type, item.Aggregate, item.At, item.Fact);
+        await using (var bump = new NpgsqlCommand("UPDATE reporting_projection_version SET version=version+1 WHERE id=1",connection,transaction))
+            await bump.ExecuteNonQueryAsync();
         await transaction.CommitAsync();
         return Results.Ok(new { replayed_events = events.Count });
     }

@@ -11,6 +11,13 @@ h1 { margin: .2rem 0 1.2rem; font-size: clamp(1.6rem, 4vw, 2.2rem); }
 h2 { margin: 0 0 1rem; font-size: 1.2rem; } h3 { margin: 1.5rem 0 .5rem; }
 form, label { display: grid; gap: .5rem; } form { gap: 1rem; }
 input, textarea { font: inherit; padding: .7rem; border: 1px solid #9fb4c2; border-radius: 7px; width: 100%; box-sizing: border-box; }
+select { font: inherit; padding: .7rem; border: 1px solid #9fb4c2; border-radius: 7px; width: 100%; box-sizing: border-box; background: #fff; }
+.dashboard-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .75rem; }
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 650px; }
+th, td { padding: .6rem; border-bottom: 1px solid #d7e1e7; text-align: left; vertical-align: top; }
+th { color: #123651; background: #f5f9fc; }
+td code { font-size: .8rem; overflow-wrap: anywhere; }
 textarea { min-height: 90px; resize: vertical; }
 button { font: inherit; cursor: pointer; background: #075e8d; color: #fff; border: 1px solid #075e8d; border-radius: 7px; padding: .65rem .9rem; }
 button:disabled { opacity: .55; cursor: wait; } button.secondary, header button { background: transparent; color: inherit; border-color: currentColor; }

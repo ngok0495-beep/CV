@@ -19,12 +19,14 @@ services:
       TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
       TRACKING_DB_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD}
       REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD}
     volumes:
       - demo_postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/001-databases.sh:ro
       - ./user/db/user.schema.sql:/schemas/user.schema.sql:ro
       - ./tracking/db/tracking.schema.sql:/schemas/tracking.schema.sql:ro
       - ./reporting/db/reporting.schema.sql:/schemas/reporting.schema.sql:ro
+      - ./audit/db/audit.schema.sql:/schemas/audit.schema.sql:ro
       - ./catalog/db/catalog.schema.sql:/schemas/catalog.schema.sql:ro
       - ./fleet/db/fleet.schema.sql:/schemas/fleet.schema.sql:ro
       - ./driver/db/driver.schema.sql:/schemas/driver.schema.sql:ro
@@ -75,6 +77,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=auth_db;Username=auth_service;Password=${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -97,6 +100,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=user_db;Username=user_service;Password=${USER_DB_PASSWORD:?Set USER_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -112,6 +116,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=catalog_db;Username=catalog_service;Password=${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -128,6 +133,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=trip_db;Username=trip_service;Password=${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -155,6 +161,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=fleet_db;Username=fleet_service;Password=${FLEET_DB_PASSWORD:?Set FLEET_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -173,6 +180,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=driver_db;Username=driver_service;Password=${DRIVER_DB_PASSWORD:?Set DRIVER_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -190,6 +198,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=employee_db;Username=employee_service;Password=${EMPLOYEE_DB_PASSWORD:?Set EMPLOYEE_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
@@ -212,6 +221,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=dispatch_db;Username=dispatch_service;Password=${DISPATCH_DB_PASSWORD:?Set DISPATCH_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -236,6 +246,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       OUTBOX_TARGETS: http://payment-api:3000/internal/events,http://ticket-api:3000/internal/events
       OUTBOX_BROKER_TYPES: booking.confirmed,bookings.upserted
       OUTBOX_DUAL_TYPES: bookings.upserted
@@ -263,6 +274,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=payment_db;Username=payment_service;Password=${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -284,6 +296,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=notification_db;Username=notification_service;Password=${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       USER_SERVICE_URL: http://user-api:3000
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
@@ -302,6 +315,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=ticket_db;Username=ticket_service;Password=${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
@@ -328,6 +342,7 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=tracking_db;Username=tracking_service;Password=${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
@@ -353,6 +368,8 @@ services:
       PORT: 3000
       DATABASE_URL: Host=postgres;Port=5432;Database=reporting_db;Username=reporting_service;Password=${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      REDIS_URL: redis:6379,abortConnect=false,connectTimeout=300,syncTimeout=300,connectRetry=0
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
@@ -369,6 +386,21 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}
+    networks: [backend]
+
+  audit-api:
+    build: {context: ., dockerfile: audit/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=audit_db;Username=audit_service;Password=${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+    depends_on:
+      postgres: {condition: service_healthy}
     networks: [backend]
 
   gateway:

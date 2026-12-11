@@ -51,7 +51,7 @@ public sealed class IngressBoundaryTests
     [Fact]
     public void BusinessServicesDoNotReferenceEachOther()
     {
-        foreach (var service in new[] { "auth", "user", "catalog", "fleet", "driver", "employee", "dispatch", "trip", "booking", "payment", "ticket", "notification", "tracking", "reporting" })
+        foreach (var service in new[] { "auth", "user", "catalog", "fleet", "driver", "employee", "dispatch", "trip", "booking", "payment", "ticket", "notification", "tracking", "reporting", "audit" })
         {
             var project = Directory.GetFiles(Path.Combine(Root, service), "*.csproj").Single();
             var document = System.Xml.Linq.XDocument.Load(project);

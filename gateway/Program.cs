@@ -42,6 +42,14 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    var correlation = Guid.TryParse(context.Request.Headers["x-correlation-id"], out var supplied)
+        ? supplied : Guid.NewGuid();
+    context.Request.Headers["x-correlation-id"] = correlation.ToString("D");
+    context.Response.Headers["x-correlation-id"] = correlation.ToString("D");
+    await next();
+});
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();

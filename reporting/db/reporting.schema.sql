@@ -3,6 +3,10 @@ CREATE TABLE IF NOT EXISTS reporting_events (
     aggregate_id BIGINT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL,
     fact JSONB NOT NULL, received_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS reporting_projection_version (
+    id SMALLINT PRIMARY KEY CHECK (id=1), version BIGINT NOT NULL DEFAULT 0
+);
+INSERT INTO reporting_projection_version(id) VALUES (1) ON CONFLICT DO NOTHING;
 CREATE INDEX IF NOT EXISTS reporting_events_order_idx ON reporting_events(occurred_at,id);
 CREATE TABLE IF NOT EXISTS reporting_cursors (
     source TEXT PRIMARY KEY, occurred_at TIMESTAMPTZ NOT NULL, event_id UUID NOT NULL,

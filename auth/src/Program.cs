@@ -113,6 +113,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRateLimiter();
 app.UseAuthentication();
+AuditCapture.Use(app, "auth");
 app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/health", async (ApplicationDbContext db) =>

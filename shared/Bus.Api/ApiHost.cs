@@ -89,6 +89,7 @@ public static class ApiHost
             app.UseAuthentication();
             app.UseAuthorization();
         }
+        AuditCapture.Use(app, service);
         OutboxInfrastructure.MapInbox(app);
         return app;
     }

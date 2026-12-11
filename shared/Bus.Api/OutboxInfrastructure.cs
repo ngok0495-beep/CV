@@ -30,6 +30,11 @@ public static class OutboxInfrastructure
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), brokerTypes, dualTypes));
         services.AddHttpClient("outbox", client => client.Timeout = TimeSpan.FromSeconds(5));
         services.AddHostedService<OutboxPublisher>();
+        if (Environment.GetEnvironmentVariable("AUDIT_SERVICE_URL") is { Length: > 0 } auditUrl)
+        {
+            services.AddHttpClient("audit", client => { client.BaseAddress = new Uri(auditUrl); client.Timeout = TimeSpan.FromSeconds(5); });
+            services.AddHostedService<AuditOutboxPublisher>();
+        }
         if (brokerTypes.Length > 0) services.AddHostedService<BrokerOutboxPublisher>();
     }
 
@@ -249,7 +254,7 @@ public sealed class OutboxPublisher(NpgsqlDataSource db, OutboxSettings settings
             UPDATE outbox_events SET locked_until = now() + interval '30 seconds'
             WHERE id IN (
                 SELECT id FROM outbox_events
-                WHERE delivered_at IS NULL AND next_attempt_at <= now()
+                WHERE delivered_at IS NULL AND next_attempt_at <= now() AND event_type <> 'audit.activity'
                   AND (NOT (event_type = ANY(@broker_types)) OR event_type = ANY(@dual_types))
                   AND (locked_until IS NULL OR locked_until < now())
                 ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED

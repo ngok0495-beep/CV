@@ -29,6 +29,45 @@
         } @empty { <li>Chưa có log Tracking cho chuyến này.</li> }</ul>
       }
     </section>
+    <section class="card below"><h2>Báo cáo điều hành</h2>
+      <div class="dashboard-filters">
+        <label>Từ ngày<input type="date" name="adminFromDate" [(ngModel)]="adminFromDate"></label>
+        <label>Đến ngày<input type="date" name="adminToDate" [(ngModel)]="adminToDate"></label>
+        <label>Mã nhà xe (tùy chọn)<input inputmode="numeric" name="adminOperatorId" [(ngModel)]="adminOperatorId"></label>
+      </div>
+      <div class="actions below"><button type="button" (click)="loadAdminDashboard()" [disabled]="busy">Xem báo cáo</button>
+        <button type="button" class="secondary" (click)="rebuildReports()" [disabled]="busy">Dựng lại báo cáo</button></div>
+      @if (paymentDifference !== null) { <p>Chênh lệch với Payment: <strong>{{ paymentDifference | number:'1.0-2' }} VND</strong></p> }
+      <h3>Doanh thu</h3>
+      <div class="table-scroll"><table><thead><tr><th>Tiền tệ</th><th>Gộp</th><th>Hoàn tiền</th><th>Thực thu</th></tr></thead>
+        <tbody>@for (row of revenueRows; track row.currency) { <tr><td>{{ row.currency }}</td>
+          <td>{{ row.gross_amount | number:'1.0-2' }}</td><td>{{ row.refunded_amount | number:'1.0-2' }}</td>
+          <td>{{ row.net_amount | number:'1.0-2' }}</td></tr> }
+        @empty { <tr><td colspan="4">Chưa có thanh toán trong khoảng ngày này.</td></tr> }</tbody></table></div>
+      <h3>Chuyến xe</h3>
+      <div class="table-scroll"><table><thead><tr><th>Chuyến</th><th>Nhà xe</th><th>Đơn</th><th>Vé</th><th>Đã lên xe</th><th>Thực thu VND</th></tr></thead>
+        <tbody>@for (row of tripReportRows; track row.trip_id) { <tr><td>#{{ row.trip_id }}</td><td>#{{ row.operator_id }}</td>
+          <td>{{ row.confirmed_count }}/{{ row.booking_count }}</td><td>{{ row.issued_tickets }}</td>
+          <td>{{ row.checked_in_tickets }}</td><td>{{ row.net_revenue_vnd | number:'1.0-2' }}</td></tr> }
+        @empty { <tr><td colspan="6">Chưa có chuyến trong khoảng ngày này.</td></tr> }</tbody></table></div>
+    </section>
+    <section class="card below"><h2>Nhật ký tập trung</h2>
+      <div class="dashboard-filters">
+        <label>Actor ID<input inputmode="numeric" name="auditActorId" [(ngModel)]="auditActorId"></label>
+        <label>Target ID<input inputmode="numeric" name="auditTargetId" [(ngModel)]="auditTargetId"></label>
+        <label>Role<select name="auditRole" [(ngModel)]="auditRole"><option value="">Tất cả</option><option>ADMIN</option><option>USER</option><option>DRIVER</option><option>EMPLOYEE</option></select></label>
+        <label>Service<input name="auditSource" [(ngModel)]="auditSource" placeholder="booking"></label>
+        <label>Correlation ID<input name="auditCorrelation" [(ngModel)]="auditCorrelation" placeholder="UUID"></label>
+      </div>
+      <button type="button" class="below" (click)="loadAdminAudit()">Lọc nhật ký</button>
+      <div class="table-scroll below"><table><thead><tr><th>Thời gian</th><th>Role / actor</th><th>Service</th><th>Hành động</th><th>Đích</th><th>HTTP</th><th>Correlation</th></tr></thead>
+        <tbody>@for (row of auditRows; track row.id) { <tr><td>{{ row.occurred_at | date:'short' }}</td>
+          <td>{{ row.actor_role }} #{{ row.actor_id }}</td><td>{{ row.source }}</td>
+          <td>{{ row.action }} {{ row.resource }}</td><td>{{ row.target_id || '—' }}</td>
+          <td>{{ row.status_code }}</td><td><code>{{ row.correlation_id }}</code></td></tr> }
+        @empty { <tr><td colspan="7">Chưa có log phù hợp.</td></tr> }</tbody></table></div>
+      @if (auditCursor) { <button type="button" class="secondary below" (click)="loadAdminAudit(false)">Xem thêm</button> }
+    </section>
   } @else if (role === 'USER') {
     <div class="heading"><h1>Theo dõi chuyến xe</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
     <section class="card"><p class="hint">Chỉ vé hợp lệ của bạn mới được xem vị trí mô phỏng.</p>

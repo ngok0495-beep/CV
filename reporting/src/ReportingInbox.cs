@@ -22,6 +22,8 @@ public sealed class ReportingInbox : IOutboxBusinessHandler
         insert.Parameters.Add(new NpgsqlParameter("fact", NpgsqlDbType.Jsonb) { Value = fact.Value.GetRawText() });
         if (await insert.ExecuteScalarAsync() is null) return;
         await ProjectAsync(connection, transaction, message.Id, message.Type, message.AggregateId, message.OccurredAt, fact.Value);
+        await using var bump = new NpgsqlCommand("UPDATE reporting_projection_version SET version=version+1 WHERE id=1",connection,transaction);
+        await bump.ExecuteNonQueryAsync();
     }
 
     public static JsonElement? Normalize(OutboxEnvelope message)
