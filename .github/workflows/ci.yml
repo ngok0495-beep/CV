@@ -678,6 +678,15 @@ jobs:
           test "$held" = 20
           rm "$state_dir/fixture.json"
           rmdir "$state_dir"
+      - name: Test Phase 15 demo banner and HTTPS refresh cookie contract
+        shell: bash
+        run: |
+          docker run --rm --network phase0_ci_ingress \
+            --mount "type=bind,src=$PWD/scripts/cookie-phase15.mjs,dst=/check.mjs,readonly" \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD \
+            node:22-alpine node /check.mjs
+          docker run --rm --network phase0_ci_ingress node:22-alpine node -e \
+            "fetch('http://nginx:8080/').then(r=>r.text()).then(x=>{if(!x.includes('MÔI TRƯỜNG DEMO'))process.exit(1)})"
       - name: Show checkout service logs on failure
         if: failure()
         run: docker compose -f compose.demo.yml logs --tail 80 booking-api payment-api postgres || true

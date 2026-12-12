@@ -105,6 +105,8 @@ await using (var backfill = app.Services.GetRequiredService<NpgsqlDataSource>().
     """)) await backfill.ExecuteNonQueryAsync();
 app.Use(async (context, next) =>
 {
+    // Nginx overwrites this header at the loopback-only ingress after reading Cloudflare's visitor scheme.
+    if (context.Request.Headers["X-Demo-External-Proto"] == "https") context.Request.Scheme = "https";
     context.Response.Headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
     context.Response.Headers.XContentTypeOptions = "nosniff";
     await next();

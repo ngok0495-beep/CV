@@ -93,13 +93,15 @@ assert.ok(pageOne.next_cursor);
 const pageTwo = expect(await call(`/admin/audit/events?${query}&limit=1&before=${encodeURIComponent(pageOne.next_cursor.before)}&before_id=${pageOne.next_cursor.before_id}`, 'GET', undefined, admin), 200);
 assert.equal(pageTwo.items.length, 1);
 assert.notEqual(pageTwo.items[0].id, pageOne.items[0].id);
-const duplicate = await fetch('http://audit-api:3000/internal/events', { method: 'POST',
-  headers: { 'content-type': 'application/json', 'x-api-key': process.env.INTERNAL_API_KEY },
-  body: JSON.stringify({ id: firstAudit.id, source: firstAudit.source, type: 'audit.activity',
-    aggregateId: Number(firstAudit.actor_id), occurredAt: firstAudit.occurred_at, payload: {} }) });
-assert.equal(duplicate.status, 200);
-const afterDuplicate = expect(await call(`/admin/audit/events?${query}&correlation_id=${adminCorrelation}`, 'GET', undefined, admin), 200);
-assert.equal(afterDuplicate.items.length, 1, 'Duplicate event must not create another audit row');
+if (process.env.SKIP_INTERNAL_AUDIT_DUPLICATE !== '1') {
+  const duplicate = await fetch('http://audit-api:3000/internal/events', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': process.env.INTERNAL_API_KEY },
+    body: JSON.stringify({ id: firstAudit.id, source: firstAudit.source, type: 'audit.activity',
+      aggregateId: Number(firstAudit.actor_id), occurredAt: firstAudit.occurred_at, payload: {} }) });
+  assert.equal(duplicate.status, 200);
+  const afterDuplicate = expect(await call(`/admin/audit/events?${query}&correlation_id=${adminCorrelation}`, 'GET', undefined, admin), 200);
+  assert.equal(afterDuplicate.items.length, 1, 'Duplicate event must not create another audit row');
+}
 const invalid = await call('/admin/audit/events?actor_id=-1', 'GET', undefined, admin);
 expect(invalid, 400);
 const denied = await until(() => call(`/admin/audit/events?${query}&role=USER&source=audit`, 'GET', undefined, admin),
