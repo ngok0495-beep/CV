@@ -34,7 +34,7 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddFixedWindowLimiter("public", rule =>
     {
-        rule.PermitLimit = 1200; // Provisional aggregate ceiling; tune after Phase 14 load data.
+        rule.PermitLimit = 1800; // 30 req/s allows headroom above the 20 req/s demo workload.
         rule.Window = TimeSpan.FromMinutes(1);
         rule.QueueLimit = 0;
     });
