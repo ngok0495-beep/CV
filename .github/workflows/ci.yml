@@ -656,6 +656,28 @@ jobs:
             --env TRIP_ID --env FROM --env TO --env DATE --env DURATION \
             --mount "type=bind,src=$PWD/scripts/load-phase14.js,dst=/load.js,readonly" \
             grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e run /load.js
+          state_dir=$(mktemp -d)
+          docker run --rm --network phase0_ci_backend --user "$(id -u):$(id -g)" \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env INTERNAL_API_KEY \
+            --mount "type=bind,src=$state_dir,dst=/state" \
+            --mount "type=bind,src=$PWD/scripts/prepare-hold-load-phase14.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          export HOLD_TRIP_ID=$(jq -r .tripId "$state_dir/fixture.json")
+          export HOLD_TOKEN=$(jq -r .token "$state_dir/fixture.json")
+          docker run --rm --network phase0_ci_ingress \
+            --env HOLD_TRIP_ID --env HOLD_TOKEN \
+            --mount "type=bind,src=$PWD/scripts/hold-load-phase14.js,dst=/load.js,readonly" \
+            grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e run /load.js
+          held=0
+          for attempt in $(seq 1 30); do
+            held=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d trip_db -Atc \
+              "SELECT count(*) FROM trip_seats WHERE trip_id=$HOLD_TRIP_ID AND status='HELD'")
+            if [ "$held" = 20 ]; then break; fi
+            sleep 1
+          done
+          test "$held" = 20
+          rm "$state_dir/fixture.json"
+          rmdir "$state_dir"
       - name: Show checkout service logs on failure
         if: failure()
         run: docker compose -f compose.demo.yml logs --tail 80 booking-api payment-api postgres || true
