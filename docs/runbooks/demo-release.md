@@ -11,7 +11,7 @@ This runbook serves synthetic data from one local host through a temporary Cloud
 
 ## Security and behavior checks
 
-- `scripts/integration-phase15.mjs` exercises checkout, ticket QR ownership, signed mock webhook, blocked private paths, banner and HTTPS refresh cookie on synthetic fixtures. `scripts/tunnel-realtime-phase15.mjs` tests a simulated trip over WebSocket, reconnect and latest-state recovery. `scripts/cookie-phase15.mjs` checks local HTTP compatibility and HTTPS cookie rotation through the proxy in CI.
+- `scripts/integration-phase15.mjs` exercises checkout, ticket QR ownership, signed mock webhook, blocked private paths, banner and HTTPS refresh cookie on synthetic fixtures. `scripts/tunnel-realtime-phase15.mjs` tests a simulated trip over WebSocket, reconnect and latest-state recovery; `scripts/tunnel-connections-phase15.mjs` checks a 20-connection broadcast. `scripts/cookie-phase15.mjs` checks local HTTP compatibility and HTTPS cookie rotation through the proxy in CI.
 - HTTPS login must put the refresh token in a `Secure`, `HttpOnly`, `SameSite=Strict` cookie and omit it from JSON. The browser sends the cookie to the same origin. Local HTTP API clients retain the JSON refresh-token response.
 - Do not open PostgreSQL, RabbitMQ, Redis, Mailpit, gRPC, metrics or `/internal` to the tunnel. Nginx and the Gateway are the only public request path. Payment uses the signed sandbox mock; no real charges or messages are sent.
 - Frontend tracking uses WebSocket with Long Polling fallback and reconnects by reading the latest sequence. It never collects a device's GPS. Only a Driver can pause or resume the simulation.

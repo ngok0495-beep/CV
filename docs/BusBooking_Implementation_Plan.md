@@ -128,8 +128,8 @@ cloudflared tunnel --url http://localhost:8080
 - [x] Phase 0: audit Compose, network, port, Nginx và ADR D20–D22; .NET 10 LTS đã thay .NET 9; CI build/test/Compose đạt trên nhánh `phase0/dotnet10`. Bằng chứng tại `audits/phase-0.md` và [GitHub Actions run 47299084957](https://github.com/ngok0495-beep/CV/actions/runs/47299084957). Phase 1 chờ xác nhận riêng.
 - [x] Phase 14: kiểm tra không thể truy cập DB, broker, gRPC, metrics, /internal và console từ public URL; test CSRF, authorization, rate limit và secret scan. Bằng chứng trong [audit Phase 14](audits/phase-14.md).
 - [x] Phase 14: k6 20 VU trong 15 phút, test 100 request tranh ghế local, báo cáo tài nguyên và kết quả thật. Bằng chứng trong [audit Phase 14](audits/phase-14.md).
-- [ ] Phase 15: chạy tunnel, E2E 4 role qua HTTPS, SignalR WebSocket/reconnect, GPS Simulation và sandbox/mock webhook.
-- [ ] Phase 15: banner Demo Environment, dữ liệu giả, README hướng dẫn chạy/dừng tunnel, giới hạn uptime/URL, CI/CD, backup/restore, không đưa secret vào Git.
+- [x] Phase 15: chạy tunnel, E2E 4 role qua HTTPS, SignalR WebSocket/reconnect, GPS Simulation và sandbox/mock webhook. Bằng chứng trong [audit Phase 15](audits/phase-15.md).
+- [x] Phase 15: banner Demo Environment, dữ liệu giả, README hướng dẫn chạy/dừng tunnel, giới hạn uptime/URL, CI/CD, backup/restore, không đưa secret vào Git. Bằng chứng trong [audit Phase 15](audits/phase-15.md).
 - [ ] Hai tài liệu Tech và Plan là bộ yêu cầu hiện hành; các bản V1–V5 không còn là kế hoạch hiện hành. Chỉ thay kiến trúc khi có ADR và được duyệt; không tự thêm service hoặc hosting trả phí.
 
 
@@ -203,6 +203,10 @@ Audit is the fifteenth service and owns an append-only `audit_db`. Gateway suppl
 ## Phase 14 hardening implementation note (2026-12-12)
 
 The public ingress and Docker port isolation, Auth security probes, finite broker poison retries and corrected replay, isolated PostgreSQL backup/restore, Booking gRPC deadline/outage checks, and the 100-request seat race passed. Local k6 ran 20 VU for 15 minutes at 19.91 requests/second with 17,960 successful HTTP requests, 0 errors, search p95 6.72 ms and seat-read p95 5.78 ms. A separate 20-seat hold burst passed with local p95 459.08 ms. The Gateway ceiling was tuned to 1,800/minute after an initial concurrent-probe run reached the old 1,200/minute ceiling. [CI run 48956364311](https://github.com/ngok0495-beep/CV/actions/runs/48956364311) passed the full Phase 0–14 regression on source commit `a8750f6`. See [D34](decisions/D34-phase14-hardening.md), [backup/restore runbook](runbooks/backup-restore.md) and [Phase 14 audit](audits/phase-14.md). Anonymous login/worker Audit, cross-gRPC/broker correlation and circuit/consumer retry telemetry remain follow-ups before a production release; tunnel HTTPS and four-role E2E remain Phase 15.
+
+## Phase 15 V3 demo release implementation note (2026-12-12)
+
+The temporary Cloudflare Quick Tunnel served the Angular demo over HTTPS without publishing a backend port. Four-role E2E, synthetic booking and QR, signed mock webhook, Driver-only simulated tracking pause/resume, WebSocket reconnect and a 20-connection broadcast passed through the tunnel. Reconnect delivery lag was at most 84 ms; 20 authorized WebSockets received one tick with maximum lag 188 ms. Auth now issues Secure/HttpOnly/SameSite=Strict refresh cookies only for HTTPS, and Nginx redacts query strings from access logs. The Demo Environment banner, [release runbook](runbooks/demo-release.md), [D35](decisions/D35-demo-release-boundary.md) and [Phase 15 audit](audits/phase-15.md) complete the handoff. [CI run 48959665667](https://github.com/ngok0495-beep/CV/actions/runs/48959665667) passed full Phase 0–15 regression on source commit `95433a8`. CI does not auto-deploy to the local host. This is a synthetic-data demo, not a production release; remaining production hardening is recorded in the audit.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 
