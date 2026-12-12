@@ -8,6 +8,18 @@ using var channel = GrpcChannel.ForAddress(Environment.GetEnvironmentVariable("B
     ?? "http://booking-api:50053");
 var client = new BookingQuery.BookingQueryClient(channel);
 var headers = new Metadata { { "x-api-key", key } };
+if (Environment.GetEnvironmentVariable("MODE") == "unavailable")
+{
+    try
+    {
+        await client.GetBookingSnapshotAsync(new GetBookingSnapshotRequest { BookingId = bookingId },
+            headers, deadline: DateTime.UtcNow.AddSeconds(3));
+        throw new Exception("Booking gRPC unexpectedly responded during the outage");
+    }
+    catch (RpcException error) when (error.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded) { }
+    Console.WriteLine("Booking gRPC outage returned Unavailable or DeadlineExceeded within 3 seconds.");
+    return;
+}
 var snapshot = await client.GetBookingSnapshotAsync(new GetBookingSnapshotRequest { BookingId = bookingId },
     headers, deadline: DateTime.UtcNow.AddSeconds(5));
 if (snapshot.Status != "CONFIRMED" || snapshot.Seats.Count != 1 || snapshot.Seats[0].BookingItemId < 1)
@@ -28,4 +40,11 @@ try
     throw new Exception("Booking gRPC accepted an invalid key");
 }
 catch (RpcException error) when (error.StatusCode == StatusCode.Unauthenticated) { }
+try
+{
+    await client.GetBookingSnapshotAsync(new GetBookingSnapshotRequest { BookingId = bookingId },
+        headers, deadline: DateTime.UtcNow.AddMilliseconds(-1));
+    throw new Exception("Booking gRPC ignored the expired deadline");
+}
+catch (RpcException error) when (error.StatusCode == StatusCode.DeadlineExceeded) { }
 Console.WriteLine($"Booking gRPC snapshot, payable guard and authentication passed for booking {bookingId}.");

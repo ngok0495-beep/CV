@@ -27,12 +27,24 @@ await using var provider = services.BuildServiceProvider();
 var bus = provider.GetRequiredService<IBusControl>();
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 await bus.StartAsync(timeout.Token);
-for (var index = 0; index < 5; index++)
-    await bus.Publish(new BrokerIntegrationEvent(Guid.NewGuid(), "booking", "booking.confirmed",
-        bookingId, DateTimeOffset.UtcNow, payload), timeout.Token);
+var mode = Environment.GetEnvironmentVariable("MODE");
+if (mode is "poison" or "replay")
+{
+    var eventId = Guid.Parse(Required("EVENT_ID"));
+    await bus.Publish(new BrokerIntegrationEvent(eventId, "booking", "booking.confirmed",
+        mode == "poison" ? 0 : bookingId, DateTimeOffset.UtcNow,
+        mode == "poison" ? "{}" : payload), timeout.Token);
+    Console.WriteLine($"Published {mode} event {eventId} for controlled DLQ recovery.");
+}
+else
+{
+    for (var index = 0; index < 5; index++)
+        await bus.Publish(new BrokerIntegrationEvent(Guid.NewGuid(), "booking", "booking.confirmed",
+            bookingId, DateTimeOffset.UtcNow, payload), timeout.Token);
+    Console.WriteLine($"Published five confirmed-booking replays for booking {bookingId} through RabbitMQ.");
+}
 await bus.StopAsync(timeout.Token);
 await db.DisposeAsync();
-Console.WriteLine($"Published five confirmed-booking replays for booking {bookingId} through RabbitMQ.");
 
 static string Required(string name) => Environment.GetEnvironmentVariable(name)
     ?? throw new InvalidOperationException($"{name} is required");

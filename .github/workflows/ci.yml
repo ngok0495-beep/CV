@@ -51,6 +51,7 @@ jobs:
         run: |
           docker compose -f compose.demo.yml config -q
           docker compose -f compose.demo.yml config --format json | node scripts/check-phase11-compose.mjs
+          docker compose -f compose.demo.yml config --format json | node scripts/check-phase14-compose.mjs
       - name: Smoke demo ingress
         shell: bash
         run: |
@@ -604,6 +605,57 @@ jobs:
             -c "UPDATE audit_events SET action=action WHERE id=(SELECT id FROM audit_events LIMIT 1)"; then
             echo 'Audit update unexpectedly succeeded' >&2; exit 1
           fi
+      - name: Test Phase 14 ingress, backup, gRPC fault and short load smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          git check-ignore -q .env.demo
+          if git grep -q -I -E -e '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----' \
+            -e 'ghp_[A-Za-z0-9]{20,}' -e 'sk_(live|test)_[A-Za-z0-9]{20,}' \
+            -e 'AKIA[0-9A-Z]{16}' -- .; then
+            echo 'Tracked secret pattern detected' >&2; exit 1
+          fi
+          docker run --rm --network phase0_ci_ingress \
+            --mount "type=bind,src=$PWD/scripts/security-phase14.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          tr -d '\r' < scripts/backup-restore-phase14.sh | docker compose -f compose.demo.yml exec -T postgres sh -s
+          booking_id=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d booking_db -Atc \
+            "SELECT id FROM bookings WHERE status='CONFIRMED' ORDER BY id DESC LIMIT 1")
+          test -n "$booking_id"
+          trap 'docker compose -f compose.demo.yml start booking-api >/dev/null 2>&1 || true' EXIT
+          docker compose -f compose.demo.yml stop booking-api
+          docker run --rm --network phase0_ci_backend --env INTERNAL_API_KEY \
+            --env BOOKING_ID="$booking_id" --env MODE=unavailable phase5-booking-grpc
+          docker compose -f compose.demo.yml start booking-api
+          export BOOKING_DATABASE_URL="Host=postgres;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD}"
+          export RABBITMQ_HOST=rabbitmq BOOKING_ID="$booking_id" EVENT_ID=$(cat /proc/sys/kernel/random/uuid)
+          docker run --rm --network phase0_ci_backend \
+            --env BOOKING_DATABASE_URL --env BOOKING_ID --env RABBITMQ_HOST --env RABBITMQ_USER --env RABBITMQ_PASSWORD \
+            --env EVENT_ID --env MODE=poison phase5-broker-replay
+          docker run --rm --network phase0_ci_backend \
+            --env RABBITMQ_USER --env RABBITMQ_PASSWORD \
+            --mount "type=bind,src=$PWD/scripts/dlq-phase14.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          docker run --rm --network phase0_ci_backend \
+            --env BOOKING_DATABASE_URL --env BOOKING_ID --env RABBITMQ_HOST --env RABBITMQ_USER --env RABBITMQ_PASSWORD \
+            --env EVENT_ID --env MODE=replay phase5-broker-replay
+          recovered=0
+          for attempt in $(seq 1 20); do
+            recovered=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d ticket_db -Atc \
+              "SELECT count(*) FROM inbox_events WHERE id='$EVENT_ID'")
+            if [ "$recovered" = 1 ]; then break; fi
+            sleep 1
+          done
+          test "$recovered" = 1
+          trip=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d trip_db -Atc \
+            "SELECT id || '|' || origin_city || '|' || destination_city || '|' || to_char(departure_time AT TIME ZONE 'UTC','YYYY-MM-DD') FROM trips WHERE status='SCHEDULED' AND departure_time > now() AND origin_city IS NOT NULL ORDER BY id DESC LIMIT 1")
+          IFS='|' read -r TRIP_ID FROM TO DATE <<< "$trip"
+          test -n "$TRIP_ID" && test -n "$FROM" && test -n "$TO" && test -n "$DATE"
+          export TRIP_ID FROM TO DATE DURATION=30s
+          docker run --rm --network phase0_ci_ingress \
+            --env TRIP_ID --env FROM --env TO --env DATE --env DURATION \
+            --mount "type=bind,src=$PWD/scripts/load-phase14.js,dst=/load.js,readonly" \
+            grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e run /load.js
       - name: Show checkout service logs on failure
         if: failure()
         run: docker compose -f compose.demo.yml logs --tail 80 booking-api payment-api postgres || true
