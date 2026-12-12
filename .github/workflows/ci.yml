@@ -687,6 +687,9 @@ jobs:
             node:22-alpine node /check.mjs
           docker run --rm --network phase0_ci_ingress node:22-alpine node -e \
             "fetch('http://nginx:8080/').then(r=>r.text()).then(x=>{if(!x.includes('MÔI TRƯỜNG DEMO'))process.exit(1)})"
+          if docker compose -f compose.demo.yml logs nginx | grep -q 'access_token='; then
+            echo 'SignalR token appeared in Nginx access logs' >&2; exit 1
+          fi
       - name: Show checkout service logs on failure
         if: failure()
         run: docker compose -f compose.demo.yml logs --tail 80 booking-api payment-api postgres || true
