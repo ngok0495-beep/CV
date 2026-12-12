@@ -60,7 +60,8 @@ try {
   latest = await call(`/api/tracking/trips/${tripId}/latest`, 'GET', undefined, token);
   assert.equal(latest.status, 200);
   assert.ok(Number(latest.data.sequence) >= after.at(-1).sequence, 'Latest API fell behind the hub');
-  console.log(`Phase 15 HTTPS WebSocket reconnect passed: sequences ${before.at(-1).sequence} → ${after[0].sequence}, latest ${latest.data.sequence}.`);
+  const maxLag = Math.max(...before.map(item => item.lag), ...after.map(item => item.lag));
+  console.log(`Phase 15 HTTPS WebSocket reconnect passed: sequences ${before.at(-1).sequence} → ${after[0].sequence}, latest ${latest.data.sequence}, max lag ${maxLag} ms.`);
 } finally {
   if (wasPaused) await call(`/api/tracking/trips/${tripId}/pause`, 'POST', undefined, token);
 }
