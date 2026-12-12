@@ -126,8 +126,8 @@ cloudflared tunnel --url http://localhost:8080
 ## 20.6. Checklist bàn giao V6
 
 - [x] Phase 0: audit Compose, network, port, Nginx và ADR D20–D22; .NET 10 LTS đã thay .NET 9; CI build/test/Compose đạt trên nhánh `phase0/dotnet10`. Bằng chứng tại `audits/phase-0.md` và [GitHub Actions run 47299084957](https://github.com/ngok0495-beep/CV/actions/runs/47299084957). Phase 1 chờ xác nhận riêng.
-- [ ] Phase 14: kiểm tra không thể truy cập DB, broker, gRPC, metrics, /internal và console từ public URL; test CSRF, authorization, rate limit và secret scan.
-- [ ] Phase 14: k6 20 VU trong 15 phút, test 100 request tranh ghế local, báo cáo tài nguyên và kết quả thật.
+- [x] Phase 14: kiểm tra không thể truy cập DB, broker, gRPC, metrics, /internal và console từ public URL; test CSRF, authorization, rate limit và secret scan. Bằng chứng trong [audit Phase 14](audits/phase-14.md).
+- [x] Phase 14: k6 20 VU trong 15 phút, test 100 request tranh ghế local, báo cáo tài nguyên và kết quả thật. Bằng chứng trong [audit Phase 14](audits/phase-14.md).
 - [ ] Phase 15: chạy tunnel, E2E 4 role qua HTTPS, SignalR WebSocket/reconnect, GPS Simulation và sandbox/mock webhook.
 - [ ] Phase 15: banner Demo Environment, dữ liệu giả, README hướng dẫn chạy/dừng tunnel, giới hạn uptime/URL, CI/CD, backup/restore, không đưa secret vào Git.
 - [ ] Hai tài liệu Tech và Plan là bộ yêu cầu hiện hành; các bản V1–V5 không còn là kế hoạch hiện hành. Chỉ thay kiến trúc khi có ADR và được duyệt; không tự thêm service hoặc hosting trả phí.
@@ -199,6 +199,10 @@ Reporting owns a separate projection database. RabbitMQ/MassTransit and a privat
 ## Phase 13 Audit and Admin dashboard implementation note (2026-12-11)
 
 Audit is the fifteenth service and owns an append-only `audit_db`. Gateway supplies a correlation UUID. Authenticated HTTP activity enters a source-local durable outbox; a dedicated publisher sends metadata-only events to Audit's private inbox without blocking business outbox delivery. Admin can filter by time, actor, target, role, source and correlation; the Admin UI combines Audit with Reporting reports. Reporting trip statistics use a projection-versioned Redis cache and return PostgreSQL results when Redis is unavailable. Local four-role, append-only, outage/replay and cache-fallback tests passed. [CI run 48696049033](https://github.com/ngok0495-beep/CV/actions/runs/48696049033) passed Phase 0–13 on source commit `1271054`. See [D33](decisions/D33-audit-and-report-cache.md) and [Phase 13 audit](audits/phase-13.md). Phase 13 is accepted; anonymous login and asynchronous tracing, load/fault hardening and backup/restore remain Phase 14 scope.
+
+## Phase 14 hardening implementation note (2026-12-12)
+
+The public ingress and Docker port isolation, Auth security probes, finite broker poison retries and corrected replay, isolated PostgreSQL backup/restore, Booking gRPC deadline/outage checks, and the 100-request seat race passed. Local k6 ran 20 VU for 15 minutes at 19.91 requests/second with 17,960 successful HTTP requests, 0 errors, search p95 6.72 ms and seat-read p95 5.78 ms. A separate 20-seat hold burst passed with local p95 459.08 ms. The Gateway ceiling was tuned to 1,800/minute after an initial concurrent-probe run reached the old 1,200/minute ceiling. [CI run 48956364311](https://github.com/ngok0495-beep/CV/actions/runs/48956364311) passed the full Phase 0–14 regression on source commit `a8750f6`. See [D34](decisions/D34-phase14-hardening.md), [backup/restore runbook](runbooks/backup-restore.md) and [Phase 14 audit](audits/phase-14.md). Anonymous login/worker Audit, cross-gRPC/broker correlation and circuit/consumer retry telemetry remain follow-ups before a production release; tunnel HTTPS and four-role E2E remain Phase 15.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 
