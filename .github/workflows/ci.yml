@@ -690,7 +690,6 @@ jobs:
           if docker compose -f compose.demo.yml logs nginx | grep -q 'access_token='; then
             echo 'SignalR token appeared in Nginx access logs' >&2; exit 1
           fi
-      - name: Show checkout service logs on failure
       - name: Test Auth session circuit during outage and recovery
         shell: bash
         run: |
