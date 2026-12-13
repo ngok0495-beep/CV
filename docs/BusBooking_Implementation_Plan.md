@@ -37,6 +37,8 @@ Không giới hạn số tuần; tiến độ phụ thuộc vào kết quả ngh
 | Phase 13 | Audit, Admin dashboard | Audit tập trung, lọc dữ liệu, truy vết correlation |
 | Phase 14 | Hardening, fault/load test | Bảo mật, DLQ/replay, backup/restore, k6 20 VU, gRPC fault/contract test, kiểm tra cô lập port |
 | Phase 15 | Release V3 | E2E 4 role, Cloudflare Quick Tunnel HTTPS, README, demo, CI/CD, kiểm tra SignalR qua tunnel |
+| Phase 16 | Messaging observability (post-V3) | Internal outbox backlog, retry and broker error-queue diagnostics; synthetic poison/recovery gate; no public metrics route |
+| Phase 17 | Audit and trace coverage (post-V3) | Anonymous Auth failure and worker activity audit, correlation across selected gRPC/broker paths, role-safe queries and replay tests |
 
 Ghi chú triển khai Phase 5: Booking phục vụ `GetPayableBooking` và `GetBookingSnapshot` qua gRPC V1 riêng trong mạng nội bộ. Payment xác thực snapshot trước checkout; Ticket đối chiếu vé sau khi nhận `booking.confirmed`. [Audit Phase 5](audits/phase-5.md) đã chốt sau khi [CI run 47451609153](https://github.com/ngok0495-beep/CV/actions/runs/47451609153) pass toàn bộ E2E, replay và fault recovery.
 

@@ -93,6 +93,7 @@ public static class ApiHost
         OutboxInfrastructure.MapInbox(app);
         app.MapGet("/internal/metrics/auth-session", (HttpRequest request) =>
             Authorized(request) ? Results.Ok(ServiceSessionValidation.CircuitSnapshot()) : Results.Unauthorized());
+        app.MapGet("/internal/metrics/messaging", MessagingDiagnostics.SnapshotAsync);
         return app;
     }
 
