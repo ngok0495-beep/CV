@@ -46,6 +46,16 @@ public sealed class BrokerInboxConsumer(NpgsqlDataSource db, IOutboxBusinessHand
 {
     public async Task Consume(ConsumeContext<BrokerIntegrationEvent> context)
     {
+        try { await ConsumeCore(context); }
+        catch
+        {
+            MessagingDiagnostics.FailedAttempt();
+            throw;
+        }
+    }
+
+    private async Task ConsumeCore(ConsumeContext<BrokerIntegrationEvent> context)
+    {
         var message = context.Message;
         var interested = settings.Source switch
         {
@@ -72,11 +82,13 @@ public sealed class BrokerInboxConsumer(NpgsqlDataSource db, IOutboxBusinessHand
         insert.Parameters.AddWithValue("id", message.Id);
         insert.Parameters.AddWithValue("source", message.Source);
         insert.Parameters.AddWithValue("type", message.Type);
-        if (await insert.ExecuteScalarAsync(context.CancellationToken) is not null)
+        var inserted = await insert.ExecuteScalarAsync(context.CancellationToken) is not null;
+        if (inserted)
             await handler.ApplyAsync(connection, transaction,
                 new OutboxEnvelope(message.Id, message.Source, message.Type, message.AggregateId,
                     message.OccurredAt, payload.RootElement.Clone()));
         await transaction.CommitAsync(context.CancellationToken);
+        MessagingDiagnostics.Processed(!inserted);
     }
 }
 

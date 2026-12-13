@@ -37,6 +37,8 @@ Không giới hạn số tuần; tiến độ phụ thuộc vào kết quả ngh
 | Phase 13 | Audit, Admin dashboard | Audit tập trung, lọc dữ liệu, truy vết correlation |
 | Phase 14 | Hardening, fault/load test | Bảo mật, DLQ/replay, backup/restore, k6 20 VU, gRPC fault/contract test, kiểm tra cô lập port |
 | Phase 15 | Release V3 | E2E 4 role, Cloudflare Quick Tunnel HTTPS, README, demo, CI/CD, kiểm tra SignalR qua tunnel |
+| Phase 16 | Messaging observability (post-V3) | Internal outbox backlog, retry and broker error-queue diagnostics; synthetic poison/recovery gate; no public metrics route |
+| Phase 17 | Audit and trace coverage (post-V3) | Anonymous Auth failure and worker activity audit, correlation across selected gRPC/broker paths, role-safe queries and replay tests |
 
 Ghi chú triển khai Phase 5: Booking phục vụ `GetPayableBooking` và `GetBookingSnapshot` qua gRPC V1 riêng trong mạng nội bộ. Payment xác thực snapshot trước checkout; Ticket đối chiếu vé sau khi nhận `booking.confirmed`. [Audit Phase 5](audits/phase-5.md) đã chốt sau khi [CI run 47451609153](https://github.com/ngok0495-beep/CV/actions/runs/47451609153) pass toàn bộ E2E, replay và fault recovery.
 
@@ -207,6 +209,10 @@ The public ingress and Docker port isolation, Auth security probes, finite broke
 ## Phase 15 V3 demo release implementation note (2026-12-12)
 
 The temporary Cloudflare Quick Tunnel served the Angular demo over HTTPS without publishing a backend port. Four-role E2E, synthetic booking and QR, signed mock webhook, Driver-only simulated tracking pause/resume, WebSocket reconnect and a 20-connection broadcast passed through the tunnel. Reconnect delivery lag was at most 84 ms; 20 authorized WebSockets received one tick with maximum lag 188 ms. Auth now issues Secure/HttpOnly/SameSite=Strict refresh cookies only for HTTPS, and Nginx redacts query strings from access logs. The Demo Environment banner, [release runbook](runbooks/demo-release.md), [D35](decisions/D35-demo-release-boundary.md) and [Phase 15 audit](audits/phase-15.md) complete the handoff. [CI run 48959665667](https://github.com/ngok0495-beep/CV/actions/runs/48959665667) passed full Phase 0–15 regression on source commit `95433a8`. CI does not auto-deploy to the local host. This is a synthetic-data demo, not a production release; remaining production hardening is recorded in the audit.
+
+## Phase 16 messaging observability implementation note (2026-12-13)
+
+The internal messaging diagnostics endpoint reports outbox backlog/retry and consumer failure/duplicate counters plus RabbitMQ error-queue depth, without message payloads. Its query follows the publisher claim conditions, so previously delivered historical events are excluded. The synthetic poison test measured six failed attempts and one error-queue message, followed by corrected replay. [CI run 49062073369](https://github.com/ngok0495-beep/CV/actions/runs/49062073369) passed full regression on source commit `b66da13`. See [Phase 16 audit](audits/phase-16.md). Phase 16 is accepted; Phase 17 covers remaining Audit and trace work.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 
