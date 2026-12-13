@@ -2,6 +2,7 @@ import { DatePipe, JsonPipe, DecimalPipe } from '@angular/common';
 import { Component, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
+import { BookingSearch } from './booking-search';
 
 type Assignment = { id: string; trip_id: string; starts_at: string; status: string };
 type Details = { trip: Record<string, string> };
@@ -19,13 +20,20 @@ type AuditRow = { id: string; source: string; actor_id: string; actor_role: stri
 
 @Component({
   selector: 'app-root',
-  imports: [DatePipe, JsonPipe, DecimalPipe, FormsModule],
+  imports: [DatePipe, JsonPipe, DecimalPipe, FormsModule, BookingSearch],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
 export class App implements OnDestroy {
   email = '';
   password = '';
+  showLogin = false;
+  authMode: 'login' | 'register' = 'login';
+  fullName = '';
+  phone = '';
+  confirmPassword = '';
+  authError = '';
+  authNotice = '';
   token = '';
   role: 'ADMIN' | 'DRIVER' | 'EMPLOYEE' | 'USER' | '' = '';
   assignments: Assignment[] = [];
@@ -87,7 +95,7 @@ export class App implements OnDestroy {
   }
 
   async login(): Promise<void> {
-    this.busy = true; this.message = '';
+    this.busy = true; this.authError = ''; this.authNotice = '';
     try {
       const session = await this.api('/auth/login', 'POST', { email: this.email, password: this.password }) as { token: string };
       this.token = session.token; this.password = '';
@@ -98,7 +106,22 @@ export class App implements OnDestroy {
       if (account.role === 'DRIVER' || account.role === 'EMPLOYEE')
         await this.api(account.role === 'DRIVER' ? '/drivers/me' : '/employees/me');
       await this.refresh();
-    } catch (error) { this.logout(); this.message = this.error(error); }
+      this.showLogin = false;
+    } catch (error) { this.logout(); this.authError = this.error(error); }
+    finally { this.busy = false; }
+  }
+
+  async register(): Promise<void> {
+    this.authError = ''; this.authNotice = '';
+    if (this.password !== this.confirmPassword) { this.authError = 'Hai mật khẩu chưa khớp.'; return; }
+    this.busy = true;
+    try {
+      await this.api('/auth/register', 'POST', {
+        email: this.email.trim(), password: this.password, full_name: this.fullName.trim(), phone: this.phone.trim() || null,
+      });
+      this.password = ''; this.confirmPassword = ''; this.authMode = 'login';
+      this.authNotice = 'Tài khoản đã được tạo. Hãy đăng nhập để tiếp tục đặt vé.';
+    } catch (error) { this.authError = this.error(error); }
     finally { this.busy = false; }
   }
 

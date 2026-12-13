@@ -19,6 +19,7 @@ public static class TripEndpoints
     {
         app.MapPost("/admin/trips", CreateTrip);
         app.MapGet("/trips/search", Search);
+        app.MapGet("/trips/locations", Locations);
         app.MapGet("/trips/{id:long}/seats", GetSeats);
     }
 
@@ -113,6 +114,20 @@ public static class TripEndpoints
         await transaction.CommitAsync();
         row["available_seats"] = bus.Seats.Count;
         return Results.Created($"/trips/{tripId}", row);
+    }
+
+    private static async Task<IResult> Locations(NpgsqlDataSource db)
+    {
+        await using var command = db.CreateCommand("""
+            SELECT origin_city, destination_city, min(departure_time) AS next_departure,
+                   count(*)::integer AS trip_count
+            FROM trips
+            WHERE status='SCHEDULED' AND departure_time > now()
+              AND origin_city IS NOT NULL AND destination_city IS NOT NULL
+            GROUP BY origin_city, destination_city
+            ORDER BY next_departure LIMIT 100
+            """);
+        return Results.Ok(await ApiHost.ReadRows(command));
     }
 
     private static async Task<IResult> Search(HttpRequest request, NpgsqlDataSource db)

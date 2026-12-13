@@ -78,6 +78,9 @@ assert.ok(seats.every(s => Number(s.price) === 200000 && s.status === 'AVAILABLE
 const query = `/trips/search?from=Origin-${suffix}&to=Destination-${suffix}&date=${departure.toISOString().slice(0, 10)}&passengers=2`;
 const results = expect(await call(gateway, query), 200);
 assert.ok(results.some(t => String(t.id) === String(created.id) && Number(t.available_seats) === 2));
+const locations = expect(await call(gateway, '/trips/locations'), 200);
+assert.ok(locations.some(item => item.origin_city === `Origin-${suffix}` && item.destination_city === `Destination-${suffix}`
+  && item.next_departure && Number(item.trip_count) >= 1));
 assert.deepEqual(expect(await call(gateway, query.replace('passengers=2', 'passengers=3')), 200), []);
 const updated = expect(await call(gateway, `/admin/routes/${route.id}`, 'PATCH', { duration_min: 180 }, admin), 200);
 assert.equal(Number(updated.version), 2);
