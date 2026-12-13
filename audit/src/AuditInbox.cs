@@ -7,6 +7,7 @@ public sealed class AuditInbox : IOutboxBusinessHandler
 {
     private static readonly HashSet<string> Sources = ["auth","user","catalog","trip","fleet","driver",
         "employee","dispatch","booking","payment","notification","ticket","tracking","reporting"];
+    private static readonly HashSet<string> WorkerSources = ["booking", "ticket", "notification", "tracking", "reporting"];
 
     public async Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message)
     {
@@ -21,8 +22,14 @@ public sealed class AuditInbox : IOutboxBusinessHandler
         var correlation = p.GetProperty("correlation_id").GetGuid();
         var target = p.TryGetProperty("target_id", out var value) && value.ValueKind != JsonValueKind.Null
             ? value.GetInt64() : (long?)null;
-        if (actor < 1 || actor != message.AggregateId || role is not ("ADMIN" or "USER" or "DRIVER" or "EMPLOYEE") ||
-            action is not ("GET" or "POST" or "PUT" or "PATCH" or "DELETE") ||
+        var userActor = actor > 0 && actor == message.AggregateId && role is ("ADMIN" or "USER" or "DRIVER" or "EMPLOYEE")
+            && action is ("GET" or "POST" or "PUT" or "PATCH" or "DELETE");
+        var anonymousActor = actor == 0 && message.AggregateId == 0 && message.Source == "auth"
+            && role == "ANONYMOUS" && action == "POST" && resource == "/auth/login" && status == 401 && target is null;
+        var workerActor = actor == 0 && message.AggregateId == 0 && WorkerSources.Contains(message.Source) && role == "SYSTEM"
+            && action == "CONSUME" && resource is not null && resource.StartsWith("/broker/", StringComparison.Ordinal)
+            && status == 200 && target > 0;
+        if (!(userActor || anonymousActor || workerActor) ||
             string.IsNullOrEmpty(resource) || !resource.StartsWith('/') || resource.Length > 200 ||
             resource.Contains('?') || status is < 200 or > 599 || correlation == Guid.Empty)
             throw new InvalidOperationException("Invalid audit event");

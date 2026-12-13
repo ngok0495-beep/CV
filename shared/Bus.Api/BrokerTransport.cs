@@ -84,9 +84,16 @@ public sealed class BrokerInboxConsumer(NpgsqlDataSource db, IOutboxBusinessHand
         insert.Parameters.AddWithValue("type", message.Type);
         var inserted = await insert.ExecuteScalarAsync(context.CancellationToken) is not null;
         if (inserted)
+        {
             await handler.ApplyAsync(connection, transaction,
                 new OutboxEnvelope(message.Id, message.Source, message.Type, message.AggregateId,
                     message.OccurredAt, payload.RootElement.Clone()));
+            if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("AUDIT_SERVICE_URL")))
+                await OutboxInfrastructure.EnqueueAsync(connection, transaction, settings.Source, "audit.activity", 0,
+                    new { actor_id = 0, actor_role = "SYSTEM", action = "CONSUME",
+                        resource = message.Type.Length <= 180 && !message.Type.Contains('?') ? "/broker/" + message.Type : "/broker/event",
+                        target_id = message.AggregateId, status_code = 200, correlation_id = message.Id });
+        }
         await transaction.CommitAsync(context.CancellationToken);
         MessagingDiagnostics.Processed(!inserted);
     }

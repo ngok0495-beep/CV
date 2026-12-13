@@ -22,11 +22,11 @@ public static class AuditEndpoints
             return Results.BadRequest(new { error = "Invalid period" });
         if (!int.TryParse(request.Query["limit"].FirstOrDefault() ?? "50", out var limit) || limit is < 1 or > 100)
             return Results.BadRequest(new { error = "Invalid limit" });
-        if (!OptionalLong(request.Query["actor_id"].FirstOrDefault(), out var actor) ||
+        if (!OptionalLong(request.Query["actor_id"].FirstOrDefault(), out var actor, allowZero: true) ||
             !OptionalLong(request.Query["target_id"].FirstOrDefault(), out var target))
             return Results.BadRequest(new { error = "Invalid ID" });
         var role = request.Query["role"].FirstOrDefault();
-        if (role is not null && role is not ("ADMIN" or "USER" or "DRIVER" or "EMPLOYEE")) return Results.BadRequest();
+        if (role is not null && role is not ("ADMIN" or "USER" or "DRIVER" or "EMPLOYEE" or "ANONYMOUS" or "SYSTEM")) return Results.BadRequest();
         var source = request.Query["source"].FirstOrDefault();
         if (source is { Length: > 30 } || source is not null && !source.All(c => char.IsAsciiLetterLower(c))) return Results.BadRequest();
         var correlationText = request.Query["correlation_id"].FirstOrDefault();
@@ -72,11 +72,11 @@ public static class AuditEndpoints
         { before = rows[^1]["occurred_at"], before_id = rows[^1]["id"] } : null });
     }
 
-    private static bool OptionalLong(string? value, out long? result)
+    private static bool OptionalLong(string? value, out long? result, bool allowZero = false)
     {
         result = null;
         if (value is null) return true;
-        if (!long.TryParse(value, out var number) || number < 1) return false;
+        if (!long.TryParse(value, out var number) || number < (allowZero ? 0 : 1)) return false;
         result = number;
         return true;
     }

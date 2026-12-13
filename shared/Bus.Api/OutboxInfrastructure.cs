@@ -174,7 +174,9 @@ public static class OutboxInfrastructure
             if (!request.HasJsonContentType()) return Results.BadRequest(new { error = "JSON required" });
             var message = await request.ReadFromJsonAsync<OutboxEnvelope>();
             if (message is null || message.Id == Guid.Empty || string.IsNullOrWhiteSpace(message.Source)
-                || string.IsNullOrWhiteSpace(message.Type) || message.AggregateId < 1 || message.OccurredAt == default || message.Payload.ValueKind != JsonValueKind.Object)
+                || string.IsNullOrWhiteSpace(message.Type)
+                || (message.AggregateId < 1 && !(message.AggregateId == 0 && destination == "audit" && message.Type == "audit.activity"))
+                || message.OccurredAt == default || message.Payload.ValueKind != JsonValueKind.Object)
                 return Results.BadRequest(new { error = "Invalid event" });
 
             await using var connection = await db.OpenConnectionAsync();

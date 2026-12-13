@@ -23,11 +23,15 @@ public static class AuditCapture
                 context.Request.Path.StartsWithSegments("/hubs") ||
                 context.Request.Path.StartsWithSegments("/sandbox") ||
                 context.Request.Path.StartsWithSegments("/api/tracking") ||
-                context.Request.Path.StartsWithSegments("/admin/audit") ||
-                context.User.Identity?.IsAuthenticated != true) return;
+                context.Request.Path.StartsWithSegments("/admin/audit")) return;
+            var anonymousLoginFailure = source == "auth" && string.Equals(context.Request.Path.Value, "/auth/login", StringComparison.OrdinalIgnoreCase)
+                && context.Request.Method == "POST" && context.Response.StatusCode == 401;
+            if (!anonymousLoginFailure && context.User.Identity?.IsAuthenticated != true) return;
             var actorText = context.User.FindFirstValue(JwtRegisteredClaimNames.Sub);
             var role = context.User.FindFirstValue("role");
-            if (!long.TryParse(actorText, NumberStyles.None, CultureInfo.InvariantCulture, out var actorId) ||
+            var actorId = 0L;
+            if (anonymousLoginFailure) role = "ANONYMOUS";
+            else if (!long.TryParse(actorText, NumberStyles.None, CultureInfo.InvariantCulture, out actorId) ||
                 actorId < 1 || role is not ("ADMIN" or "USER" or "DRIVER" or "EMPLOYEE")) return;
             var template = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
             if (string.IsNullOrWhiteSpace(template) || template.Length > 200) return;
