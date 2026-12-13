@@ -16,4 +16,4 @@ The development server starts at `http://localhost:4200/`. The Phase 0 demo Comp
 
 `package-lock.json` includes `@microsoft/signalr`; CI and Docker use `npm ci`. The local demo needs no browser geolocation permission.
 
-For a new synthetic demo stack, `scripts/seed-demo-routes.mjs` can add three readable example routes. Run it only inside the private Compose network with `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`, and `INTERNAL_API_KEY` set; it skips a route pair when a future trip already exists. It creates demo stations, one operator and bus, seats and trips without changing existing records.
+For a synthetic demo stack, run `powershell -File scripts/seed-demo-routes.ps1` from the repository root after Compose is up. It uses ignored local demo credentials and the private Compose network. The seed covers 34 route pairs across 23 cities, three daily departure times and four future days (up to 408 trips with 20 seats each). Re-running it skips existing route, bus, seat and departure records. Distances, fares and timetables are illustrative rather than live transport data.
