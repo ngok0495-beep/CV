@@ -38,7 +38,8 @@ Không giới hạn số tuần; tiến độ phụ thuộc vào kết quả ngh
 | Phase 14 | Hardening, fault/load test | Bảo mật, DLQ/replay, backup/restore, k6 20 VU, gRPC fault/contract test, kiểm tra cô lập port |
 | Phase 15 | Release V3 | E2E 4 role, Cloudflare Quick Tunnel HTTPS, README, demo, CI/CD, kiểm tra SignalR qua tunnel |
 | Phase 16 | Messaging observability (post-V3) | Internal outbox backlog, retry and broker error-queue diagnostics; synthetic poison/recovery gate; no public metrics route |
-| Phase 17 | Audit and trace coverage (post-V3) | Anonymous Auth failure and worker activity audit, correlation across selected gRPC/broker paths, role-safe queries and replay tests |
+| Phase 17 | Audit coverage (post-V3) | Anonymous Auth failure and broker-worker activity audit, role-safe queries and replay tests |
+| Phase 18 | Trace continuity (post-V3) | Correlation across selected REST, gRPC and broker paths with end-to-end trace verification |
 
 Ghi chú triển khai Phase 5: Booking phục vụ `GetPayableBooking` và `GetBookingSnapshot` qua gRPC V1 riêng trong mạng nội bộ. Payment xác thực snapshot trước checkout; Ticket đối chiếu vé sau khi nhận `booking.confirmed`. [Audit Phase 5](audits/phase-5.md) đã chốt sau khi [CI run 47451609153](https://github.com/ngok0495-beep/CV/actions/runs/47451609153) pass toàn bộ E2E, replay và fault recovery.
 
@@ -213,6 +214,10 @@ The temporary Cloudflare Quick Tunnel served the Angular demo over HTTPS without
 ## Phase 16 messaging observability implementation note (2026-12-13)
 
 The internal messaging diagnostics endpoint reports outbox backlog/retry and consumer failure/duplicate counters plus RabbitMQ error-queue depth, without message payloads. Its query follows the publisher claim conditions, so previously delivered historical events are excluded. The synthetic poison test measured six failed attempts and one error-queue message, followed by corrected replay. [CI run 49062073369](https://github.com/ngok0495-beep/CV/actions/runs/49062073369) passed full regression on source commit `b66da13`. See [Phase 16 audit](audits/phase-16.md). Phase 16 is accepted; Phase 17 covers remaining Audit and trace work.
+
+## Phase 17 Audit coverage implementation note (2026-12-13)
+
+Auth now audits anonymous failed logins without storing submitted credentials or email. The broker consumer queues a `SYSTEM` Audit event in the business inbox transaction; replay with the same event ID does not duplicate it. Admin can filter these roles and actor ID zero. [CI run 49063458186](https://github.com/ngok0495-beep/CV/actions/runs/49063458186) passed full regression on source commit `cc0775e`. See [Phase 17 audit](audits/phase-17.md). Phase 17 is accepted; Phase 18 covers HTTP, gRPC and broker trace continuity.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 
