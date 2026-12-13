@@ -8,7 +8,7 @@ async function request(path, method = 'GET', body, token, extra = {}) {
     ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra,
   }, body: body ? JSON.stringify(body) : undefined });
 }
-for (const path of ['/internal/events', '/metrics', '/swagger', '/grpc', '/rabbitmq', '/grafana', '/prometheus', '/postgres', '/redis', '/mailpit']) {
+for (const path of ['/internal/events', '/internal/metrics/auth-session', '/metrics', '/swagger', '/grpc', '/rabbitmq', '/grafana', '/prometheus', '/postgres', '/redis', '/mailpit']) {
   const response = await request(path);
   assert.equal(response.status, 404, `${path} was publicly reachable`);
 }
