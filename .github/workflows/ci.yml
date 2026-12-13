@@ -691,6 +691,31 @@ jobs:
             echo 'SignalR token appeared in Nginx access logs' >&2; exit 1
           fi
       - name: Show checkout service logs on failure
+      - name: Test Auth session circuit during outage and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          state_dir=$(mktemp -d)
+          trap 'docker compose -f compose.demo.yml start auth-api >/dev/null 2>&1 || true; rm -f "$state_dir/token"; rmdir "$state_dir"' EXIT
+          docker run --rm --network phase0_ci_backend --user "$(id -u):$(id -g)" \
+            --env CIRCUIT_TOKEN_FILE=/state/token \
+            --mount "type=bind,src=$state_dir,dst=/state" \
+            --mount "type=bind,src=$PWD/scripts/prepare-circuit-hardening.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          export SESSION_TOKEN=$(cat "$state_dir/token")
+          export SERVICE_BASE=http://user-api:3000 PROFILE_PATH=/users/me INTERNAL_API_KEY
+          docker compose -f compose.demo.yml stop auth-api
+          docker run --rm --network phase0_ci_backend \
+            --env SESSION_TOKEN --env SERVICE_BASE --env PROFILE_PATH --env INTERNAL_API_KEY --env MODE=outage \
+            --mount "type=bind,src=$PWD/scripts/circuit-hardening.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          docker compose -f compose.demo.yml start auth-api
+          sleep 11
+          docker run --rm --network phase0_ci_backend \
+            --env SESSION_TOKEN --env SERVICE_BASE --env PROFILE_PATH --env INTERNAL_API_KEY --env MODE=recover \
+            --mount "type=bind,src=$PWD/scripts/circuit-hardening.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+      - name: Show checkout service logs on failure
         if: failure()
         run: docker compose -f compose.demo.yml logs --tail 80 booking-api payment-api postgres || true
       - name: Test MassTransit v8 with PostgreSQL and RabbitMQ

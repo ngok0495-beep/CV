@@ -91,6 +91,8 @@ public static class ApiHost
         }
         AuditCapture.Use(app, service);
         OutboxInfrastructure.MapInbox(app);
+        app.MapGet("/internal/metrics/auth-session", (HttpRequest request) =>
+            Authorized(request) ? Results.Ok(ServiceSessionValidation.CircuitSnapshot()) : Results.Unauthorized());
         return app;
     }
 

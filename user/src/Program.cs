@@ -3,7 +3,6 @@ using Npgsql;
 using NpgsqlTypes;
 using User.Models;
 using System.Security.Claims;
-using System.Net.Http.Headers;
 
 var app = ApiHost.Create(args, "user", enableBearer: true, configureBuilder: builder =>
 {
@@ -130,17 +129,5 @@ app.Run();
 
 async Task<bool> ActiveSession(HttpRequest request, IHttpClientFactory clients)
 {
-    if (!AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var bearer) || bearer.Scheme != "Bearer" || string.IsNullOrWhiteSpace(bearer.Parameter)) return false;
-    using var message = new HttpRequestMessage(HttpMethod.Get, "/internal/auth/session");
-    message.Headers.Authorization = bearer;
-    message.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));
-    try
-    {
-        using var response = await clients.CreateClient("auth-session").SendAsync(message);
-        return response.IsSuccessStatusCode;
-    }
-    catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
-    {
-        return false;
-    }
+    return await ServiceSessionValidation.IsActiveAsync(request, clients);
 }
