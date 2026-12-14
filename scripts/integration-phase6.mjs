@@ -58,6 +58,9 @@ const vehicle = expect(await call(gateway, '/admin/vehicles', 'POST', {
 }, admin), 201);
 const vehicleId = Number(vehicle.id);
 assert.ok(vehicleId > 0);
+const byPlate = expect(await call(gateway, `/admin/vehicles?plate_number=P6-${suffix}`, 'GET', undefined, admin), 200);
+assert.equal(byPlate.length, 1);
+assert.equal(Number(byPlate[0].id), vehicleId);
 const seat1 = expect(await call(gateway, '/admin/seat-layouts', 'POST', {
   vehicle_id: vehicleId, seat_code: 'A1', floor: 1, row_no: 1, col_no: 1,
 }, admin), 201);

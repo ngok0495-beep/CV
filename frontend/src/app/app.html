@@ -1,11 +1,28 @@
-<header><strong>BusBooking</strong><span>Điều hành chuyến xe</span>@if (token) { <button type="button" (click)="logout()">Đăng xuất</button> }</header>
+<header class="site-header"><a class="brand" href="/" aria-label="BusBooking - Trang chủ"><span class="brand-mark">B</span><span><strong>BusBooking</strong><small>Đi xa thật dễ</small></span></a>
+  <nav aria-label="Điều hướng chính">@if (!token || role === 'USER') { <a href="#search-title">Tìm chuyến</a> }<span>Vé xe & hành trình</span></nav>
+  <div class="header-actions">@if (token) { <span class="role-pill">{{ role }}</span><button type="button" class="header-button" (click)="logout()">Đăng xuất</button> }
+    @else { <button type="button" class="header-button" (click)="showLogin = true">Đăng nhập</button> }</div>
+</header>
 <main>
+  @if (!token || !role || role === 'USER') { <app-booking-search [token]="token" (loginRequested)="showLogin = true" (bookingCreated)="refresh()"></app-booking-search> }
   @if (!token) {
-    <section class="card login"><h1>Đăng nhập</h1>
-      <form (ngSubmit)="login()"><label>Email<input type="email" name="email" [(ngModel)]="email" required autocomplete="username"></label>
+    @if (showLogin) { <div class="auth-backdrop" (click)="showLogin = false"><section class="card login" role="dialog" aria-modal="true" aria-labelledby="auth-title" (click)="$event.stopPropagation()"><button type="button" class="close-login" (click)="showLogin = false" aria-label="Đóng đăng nhập">×</button><span class="eyebrow">{{ authMode === 'login' ? 'CHÀO MỪNG TRỞ LẠI' : 'BẮT ĐẦU CHUYẾN ĐI' }}</span><h1 id="auth-title">{{ authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</h1><p>Tiếp tục đặt vé và xem hành trình của bạn.</p>
+      @if (authError) { <p class="auth-error" role="alert">{{ authError }}</p> }
+      @if (authNotice) { <p class="auth-notice" role="status">{{ authNotice }}</p> }
+      @if (authMode === 'login') { <form (ngSubmit)="login()"><label>Email<input type="email" name="email" [(ngModel)]="email" required autocomplete="username"></label>
         <label>Mật khẩu<input type="password" name="password" [(ngModel)]="password" required autocomplete="current-password"></label>
-        <button type="submit" [disabled]="busy">Đăng nhập</button></form>
-    </section>
+        <button type="submit" [disabled]="busy">{{ busy ? 'Đang đăng nhập...' : 'Đăng nhập' }}</button></form>
+        <p class="auth-switch">Chưa có tài khoản? <button type="button" (click)="authMode = 'register'; authError = ''; authNotice = ''">Đăng ký</button></p>
+      } @else { <form (ngSubmit)="register()"><label>Họ và tên<input name="fullName" [(ngModel)]="fullName" maxlength="200" required autocomplete="name"></label>
+        <label>Email<input type="email" name="registerEmail" [(ngModel)]="email" required autocomplete="email"></label>
+        <label>Số điện thoại (tùy chọn)<input type="tel" name="phone" [(ngModel)]="phone" maxlength="30" autocomplete="tel"></label>
+        <label>Mật khẩu<input type="password" name="registerPassword" [(ngModel)]="password" required autocomplete="new-password" minlength="12"></label>
+        <label>Nhập lại mật khẩu<input type="password" name="confirmPassword" [(ngModel)]="confirmPassword" required autocomplete="new-password"></label>
+        <small>Ít nhất 12 ký tự.</small>
+        <button type="submit" [disabled]="busy">{{ busy ? 'Đang tạo...' : 'Tạo tài khoản' }}</button></form>
+        <p class="auth-switch">Đã có tài khoản? <button type="button" (click)="authMode = 'login'; authError = ''">Đăng nhập</button></p>
+      }
+    </section></div> }
   } @else if (role === 'ADMIN') {
     <div class="heading"><h1>Giám sát mô phỏng</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
     <section class="card"><label>Mã chuyến<input type="number" min="1" name="adminTripId" [(ngModel)]="adminTripId"></label>
@@ -55,7 +72,7 @@
       <div class="dashboard-filters">
         <label>Actor ID<input inputmode="numeric" name="auditActorId" [(ngModel)]="auditActorId"></label>
         <label>Target ID<input inputmode="numeric" name="auditTargetId" [(ngModel)]="auditTargetId"></label>
-        <label>Role<select name="auditRole" [(ngModel)]="auditRole"><option value="">Tất cả</option><option>ADMIN</option><option>USER</option><option>DRIVER</option><option>EMPLOYEE</option></select></label>
+        <label>Role<select name="auditRole" [(ngModel)]="auditRole"><option value="">Tất cả</option><option>ADMIN</option><option>USER</option><option>DRIVER</option><option>EMPLOYEE</option><option>ANONYMOUS</option><option>SYSTEM</option></select></label>
         <label>Service<input name="auditSource" [(ngModel)]="auditSource" placeholder="booking"></label>
         <label>Correlation ID<input name="auditCorrelation" [(ngModel)]="auditCorrelation" placeholder="UUID"></label>
       </div>

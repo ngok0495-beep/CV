@@ -16,7 +16,7 @@ Toàn bộ 15 API backend và Gateway dùng ASP.NET Core 10 và C#. `global.json
 
 Mở `BusBooking.sln` để làm việc với các service hiện có trong .NET SDK. `Gateway` và project kiểm tra MassTransit được build riêng trong workflow Phase 0.
 
-Máy Windows hiện chỉ nhận SDK 9 qua lệnh `dotnet` mặc định. Có thể cài SDK 10.0.405 hoặc chạy trực tiếp SDK đã ghim trong Docker, không cần gỡ runtime cũ:
+Để mở `BusBooking.sln` trong VS Code, cài .NET SDK 10.0.405 theo `global.json`. Runtime 10 riêng lẻ không đủ cho NuGet restore. Trên Windows có thể dùng `winget install --id Microsoft.DotNet.SDK.10 --exact --version 10.0.405`; sau khi cài, chạy `dotnet --version`, `dotnet restore BusBooking.sln`, rồi reload cửa sổ VS Code nếu cảnh báo cũ còn hiển thị. Docker vẫn là lựa chọn build độc lập:
 
 ```powershell
 $projectRoot = (Resolve-Path .).Path

@@ -5,6 +5,7 @@
 .nuget/
 **/.nuget/
 scripts/.demo-credentials.json
+scripts/.role-demo-credentials.json
 .repo-git/
 **/node_modules/
 **/dist/

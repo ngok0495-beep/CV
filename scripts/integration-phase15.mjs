@@ -23,7 +23,7 @@ async function until(action, predicate, label) {
   throw new Error(`${label} did not converge`);
 }
 const page = expect(await call('/'), 200);
-assert.ok(page.includes('MÔI TRƯỜNG DEMO'), 'Demo banner missing');
+assert.ok(page.includes('MÔI TRƯỜNG DEMO'), 'Demo disclosure missing');
 expect(await call('/internal/events'), 404);
 expect(await call('/rabbitmq'), 404);
 const sessionResponse = await fetch(base + '/auth/login', { method: 'POST',
@@ -39,7 +39,7 @@ assert.match(cookie, /;\s*secure/i);
 assert.match(cookie, /;\s*httponly/i);
 assert.match(cookie, /;\s*samesite=strict/i);
 if (process.env.MODE === 'security-only') {
-  console.log('Phase 15 HTTPS cookie, demo banner and private-path boundary passed.');
+  console.log('Phase 15 HTTPS cookie, demo disclosure and private-path boundary passed.');
   process.exit(0);
 }
 const booked = expect(await call('/bookings', 'POST', {
@@ -79,4 +79,4 @@ const event = { id: randomUUID(), payment_id: Number(checkout.payment_id),
 assert.equal(await webhook(event, false), 401);
 assert.equal(await webhook(event, true), 200);
 assert.equal(await webhook({ ...event, id: randomUUID(), amount_vnd: 1 }, true), 409);
-console.log(`Phase 15 tunnel checkout, QR ownership, signed mock webhook and demo banner passed; synthetic booking ${booked.id}.`);
+console.log(`Phase 15 tunnel checkout, QR ownership, signed mock webhook and demo disclosure passed; synthetic booking ${booked.id}.`);

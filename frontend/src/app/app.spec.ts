@@ -3,6 +3,7 @@ import { App } from './app';
 
 describe('App', () => {
   beforeEach(async () => {
+    spyOn(window, 'fetch').and.resolveTo(new Response('[]', { status: 200 }));
     await TestBed.configureTestingModule({
       imports: [App],
     }).compileComponents();
@@ -14,11 +15,13 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render the sign-in form', () => {
+  it('shows public trip search and opens sign-in when requested', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Đăng nhập');
+    expect(compiled.querySelector('app-booking-search form')).toBeTruthy();
+    (compiled.querySelector('.header-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
     expect(compiled.querySelector('input[type="password"]')).toBeTruthy();
   });
 });

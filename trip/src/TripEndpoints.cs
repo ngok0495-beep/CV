@@ -19,6 +19,7 @@ public static class TripEndpoints
     {
         app.MapPost("/admin/trips", CreateTrip);
         app.MapGet("/trips/search", Search);
+        app.MapGet("/trips/locations", Locations);
         app.MapGet("/trips/{id:long}/seats", GetSeats);
     }
 
@@ -115,6 +116,20 @@ public static class TripEndpoints
         return Results.Created($"/trips/{tripId}", row);
     }
 
+    private static async Task<IResult> Locations(NpgsqlDataSource db)
+    {
+        await using var command = db.CreateCommand("""
+            SELECT origin_city, destination_city, min(departure_time) AS next_departure,
+                   count(*)::integer AS trip_count
+            FROM trips
+            WHERE status='SCHEDULED' AND departure_time > now()
+              AND origin_city IS NOT NULL AND destination_city IS NOT NULL
+            GROUP BY origin_city, destination_city
+            ORDER BY next_departure LIMIT 100
+            """);
+        return Results.Ok(await ApiHost.ReadRows(command));
+    }
+
     private static async Task<IResult> Search(HttpRequest request, NpgsqlDataSource db)
     {
         var from = request.Query["from"].ToString().Trim();
@@ -132,7 +147,8 @@ public static class TripEndpoints
                 t.departure_time, t.arrival_time, t.base_price, t.route_version, t.bus_version,
                 (SELECT count(*)::integer FROM trip_seats s WHERE s.trip_id = t.id AND s.status = 'AVAILABLE') AS available_seats
             FROM trips t
-            WHERE t.status = 'SCHEDULED' AND lower(t.origin_city) = lower(@origin)
+            WHERE t.status = 'SCHEDULED' AND t.departure_time > now()
+              AND lower(t.origin_city) = lower(@origin)
               AND lower(t.destination_city) = lower(@destination)
               AND t.departure_time >= @start AND t.departure_time < @end
               AND (SELECT count(*) FROM trip_seats s WHERE s.trip_id = t.id AND s.status = 'AVAILABLE') >= @passengers
@@ -149,7 +165,7 @@ public static class TripEndpoints
     private static async Task<IResult> GetSeats(long id, NpgsqlDataSource db)
     {
         if (id < 1) return Results.BadRequest(new { error = "Invalid trip id" });
-        await using var trip = db.CreateCommand("SELECT 1 FROM trips WHERE id = @id AND status = 'SCHEDULED'");
+        await using var trip = db.CreateCommand("SELECT 1 FROM trips WHERE id = @id AND status = 'SCHEDULED' AND departure_time > now()");
         trip.Parameters.AddWithValue("id", id);
         if (await trip.ExecuteScalarAsync() is null) return Results.NotFound();
         await using var command = db.CreateCommand("SELECT seat_code, price, status FROM trip_seats WHERE trip_id = @id ORDER BY seat_code");
