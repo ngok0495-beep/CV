@@ -68,7 +68,9 @@ export class BookingSearch implements OnInit {
       const response = await fetch('/trips/locations', { cache: 'no-store' });
       if (!response.ok) return;
       this.featuredRoutes = await response.json() as FeaturedRoute[];
-      this.cities = [...new Set(this.featuredRoutes.flatMap(route => [route.origin_city, route.destination_city]))];
+      this.cities = [...new Set(this.featuredRoutes.flatMap(route => [route.origin_city, route.destination_city]))]
+        .filter(city => !/^(P\d+-|Origin-|Destination-)/i.test(city))
+        .sort((a, b) => a.localeCompare(b, 'vi'));
     } catch { /* Search still works if suggestions are temporarily unavailable. */ }
   }
 

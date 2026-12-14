@@ -11,14 +11,13 @@
 <section class="search-panel" aria-label="Tìm chuyến xe">
   <div class="panel-title"><div><span class="eyebrow">LÊN KẾ HOẠCH</span><h2>Tìm chuyến xe</h2></div><span class="one-way">Một chiều</span></div>
   <form class="search-form" (ngSubmit)="search()">
-    <label class="place-field"><span>Điểm đi</span><input name="from" [(ngModel)]="from" list="city-suggestions" placeholder="Ví dụ: Hà Nội" required autocomplete="off"></label>
+    <label class="place-field"><span>Điểm đi</span><select name="from" [(ngModel)]="from" required><option value="" disabled>Chọn điểm đi</option>@for (city of cities; track city) { <option [value]="city">{{ city }}</option> }</select></label>
     <button class="swap" type="button" (click)="swapCities()" aria-label="Đổi điểm đi và điểm đến">⇄</button>
-    <label class="place-field"><span>Điểm đến</span><input name="to" [(ngModel)]="to" list="city-suggestions" placeholder="Ví dụ: Hải Phòng" required autocomplete="off"></label>
+    <label class="place-field"><span>Điểm đến</span><select name="to" [(ngModel)]="to" required><option value="" disabled>Chọn điểm đến</option>@for (city of cities; track city) { <option [value]="city">{{ city }}</option> }</select></label>
     <label><span>Ngày đi</span><input type="date" name="travelDate" [(ngModel)]="travelDate" [min]="minDate" required></label>
     <label><span>Hành khách</span><select name="passengers" [(ngModel)]="passengers"><option [ngValue]="1">1 người</option><option [ngValue]="2">2 người</option><option [ngValue]="3">3 người</option><option [ngValue]="4">4 người</option></select></label>
     <button class="search-button" type="submit" [disabled]="busy">{{ busy ? 'Đang tìm...' : 'Tìm chuyến' }}</button>
   </form>
-  <datalist id="city-suggestions">@for (city of cities; track city) { <option [value]="city"></option> }</datalist>
 </section>
 
 @if (!searched && displayRoutes.length) {

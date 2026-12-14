@@ -17,7 +17,15 @@ describe('BookingSearch', () => {
     const fixture = TestBed.createComponent(BookingSearch);
     fixture.detectChanges();
     await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 0));
     const component = fixture.componentInstance;
+    component.from = route.origin_city;
+    fixture.detectChanges();
+    const citySelectors = fixture.nativeElement.querySelectorAll('.place-field select') as NodeListOf<HTMLSelectElement>;
+    expect(citySelectors.length).toBe(2);
+    expect(Array.from(citySelectors[0].options).map(option => option.value)).toContain(route.destination_city);
+    expect(citySelectors[0].options.length).toBe(3);
+    expect(citySelectors[1].options.length).toBe(3);
     await component.chooseRoute(route);
     expect(component.trips.length).toBe(1);
     expect(fetchSpy.calls.allArgs().some(args => String(args[0]).includes('passengers=1'))).toBeTrue();
