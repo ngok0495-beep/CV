@@ -73,9 +73,9 @@ async function all(base, resource) {
 const admin = (await call(gateway, '/auth/login', 'POST', {
   email: process.env.ADMIN_SEED_EMAIL, password: process.env.ADMIN_SEED_PASSWORD,
 })).token;
-const [operators, stations, catalogRoutes, buses, trips] = await Promise.all([
+const [operators, stations, catalogRoutes, trips] = await Promise.all([
   all(catalog, 'operators'), all(catalog, 'stations'), all(catalog, 'routes'),
-  all(catalog, 'buses'), all(tripApi, 'trips'),
+  all(tripApi, 'trips'),
 ]);
 const operatorName = 'BusBooking Synthetic Express';
 let operator = operators.find(row => row.name === operatorName);
@@ -97,7 +97,9 @@ async function stationFor(city) {
 
 const now = new Date();
 const midnightUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-const days = [1, 2, 3, 7];
+// Daily choices for two weeks, then weekly choices through roughly six months.
+const days = [...Array.from({ length: 14 }, (_, index) => index + 1),
+  ...Array.from({ length: 23 }, (_, index) => 21 + index * 7), 180];
 const hours = [6, 12, 20];
 const pairKey = (from, to) => `${from}|${to}`;
 const tripKey = (from, to, departure) => `${pairKey(from, to)}|${new Date(departure).toISOString()}`;
@@ -130,12 +132,11 @@ for (const [index, [from, to, distance, minutes, price]] of pairs.entries()) {
     const slotDepartures = missing.filter(departure => new Date(departure).getUTCHours() === hour);
     if (slotDepartures.length === 0) continue;
     const plate = `BB-SYN-${String(index + 1).padStart(2, '0')}-${slot + 1}`;
-    let bus = buses.find(row => row.plate_number === plate);
+    let bus = (await call(fleet, `/admin/vehicles?plate_number=${encodeURIComponent(plate)}`, 'GET', undefined, admin))[0];
     if (!bus) {
       bus = await call(fleet, '/buses', 'POST', {
         operator_id: Number(operator.id), plate_number: plate, bus_type: 'Demo 20 ghế', total_seats: 20,
       }, undefined, true);
-      buses.push(bus);
       newBuses++;
     }
     const layout = await call(fleet, `/admin/seat-layouts?vehicle_id=${bus.id}`, 'GET', undefined, admin);

@@ -70,7 +70,12 @@ public static class FleetEndpoints
         {
             var error = await AdminError(request, clients);
             if (error is not null) return error;
-            await using var command = db.CreateCommand("SELECT * FROM vehicles ORDER BY id DESC LIMIT 100");
+            var plate = request.Query["plate_number"].ToString().Trim();
+            if (plate.Length > 30) return Results.BadRequest(new { error = "Invalid plate number" });
+            await using var command = db.CreateCommand(plate.Length == 0
+                ? "SELECT * FROM vehicles ORDER BY id DESC LIMIT 100"
+                : "SELECT * FROM vehicles WHERE plate_number = @plate ORDER BY id DESC LIMIT 100");
+            if (plate.Length > 0) command.Parameters.AddWithValue("plate", plate);
             return Results.Ok(await ApiHost.ReadRows(command));
         });
         app.MapGet("/admin/seat-layouts", async Task<IResult> (HttpRequest request, long vehicle_id,
