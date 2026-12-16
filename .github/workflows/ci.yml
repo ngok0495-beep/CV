@@ -743,6 +743,13 @@ jobs:
             --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env BOOKING_ID --env EVENT_ID --env MODE=worker \
             --mount "type=bind,src=$PWD/scripts/integration-phase17.mjs,dst=/check.mjs,readonly" \
             node:22-alpine node /check.mjs
+      - name: Test Phase 18 REST, gRPC and broker trace continuity
+        shell: bash
+        run: |
+          docker run --rm --network phase0_ci_backend \
+            --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env INTERNAL_API_KEY \
+            --mount "type=bind,src=$PWD/scripts/integration-phase18.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
       - name: Show checkout service logs on failure
         if: failure()
         run: docker compose -f compose.demo.yml logs --tail 80 booking-api payment-api postgres || true

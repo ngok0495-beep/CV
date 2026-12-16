@@ -116,12 +116,13 @@ public static class BookingCommands
             if (replayBookingId is null)
             {
                 await using var saga = new NpgsqlCommand("""
-                    INSERT INTO booking_saga_states(booking_id,operation_id,request_payload,state)
-                    VALUES (@booking,@operation,@payload,'PENDING_HOLD')
+                    INSERT INTO booking_saga_states(booking_id,operation_id,request_payload,state,correlation_id)
+                    VALUES (@booking,@operation,@payload,'PENDING_HOLD',@correlation)
                     """, connection, transaction);
                 saga.Parameters.AddWithValue("booking", bookingId);
                 saga.Parameters.AddWithValue("operation", operationId);
                 saga.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb) { Value = payload });
+                saga.Parameters.Add(new NpgsqlParameter("correlation", NpgsqlDbType.Uuid) { Value = (object?)CorrelationContext.Current ?? DBNull.Value });
                 await saga.ExecuteNonQueryAsync();
                 await transaction.CommitAsync();
             }
@@ -383,7 +384,12 @@ public static class BookingCommands
                 TripId = tripId.ToString(CultureInfo.InvariantCulture)
             };
             call.SeatCodes.AddRange(payload.Seats.Select(item => item.SeatCode));
-            reply = await trip.HoldSeatsAsync(call, Metadata(), deadline: DateTime.UtcNow.AddSeconds(4), cancellationToken: token);
+            var grpcCall = trip.HoldSeatsAsync(call, Metadata(), deadline: DateTime.UtcNow.AddSeconds(4), cancellationToken: token);
+            var headers = await grpcCall.ResponseHeadersAsync;
+            if (CorrelationContext.Current is { } expectedCorrelation &&
+                (!Guid.TryParse(headers.GetValue("x-correlation-id"), out var observed) || observed != expectedCorrelation))
+                throw new InvalidOperationException("Trip gRPC correlation did not match the booking request");
+            reply = await grpcCall.ResponseAsync;
         }
         catch (RpcException error) when (error.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded)
         {
@@ -507,6 +513,11 @@ public static class BookingCommands
         return created ? Results.Created($"/bookings/{id}", rows[0]) : Results.Ok(rows[0]);
     }
 
-    private static Metadata Metadata() => new() { { "x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY")! } };
+    private static Metadata Metadata()
+    {
+        var metadata = new Metadata { { "x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY")! } };
+        if (CorrelationContext.Current is { } correlation) metadata.Add("x-correlation-id", correlation.ToString("D"));
+        return metadata;
+    }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 }

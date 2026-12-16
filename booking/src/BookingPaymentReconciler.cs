@@ -18,8 +18,8 @@ public sealed class BookingPaymentInbox : IOutboxBusinessHandler
         var amount = decimal.Parse(payload.GetProperty("amount").ToString(), CultureInfo.InvariantCulture);
         var currency = payload.GetProperty("currency").GetString()!;
         await using var insert = new NpgsqlCommand("""
-            INSERT INTO booking_payment_events(event_id,booking_id,payment_id,status,amount,currency)
-            VALUES (@event,@booking,@payment,@status,@amount,@currency) ON CONFLICT DO NOTHING
+            INSERT INTO booking_payment_events(event_id,booking_id,payment_id,status,amount,currency,correlation_id)
+            VALUES (@event,@booking,@payment,@status,@amount,@currency,@correlation) ON CONFLICT DO NOTHING
             """, connection, transaction);
         insert.Parameters.AddWithValue("event", message.Id);
         insert.Parameters.AddWithValue("booking", bookingId);
@@ -27,6 +27,7 @@ public sealed class BookingPaymentInbox : IOutboxBusinessHandler
         insert.Parameters.AddWithValue("status", status);
         insert.Parameters.AddWithValue("amount", amount);
         insert.Parameters.AddWithValue("currency", currency);
+        insert.Parameters.Add(new Npgsql.NpgsqlParameter("correlation", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)message.CorrelationId ?? DBNull.Value });
         await insert.ExecuteNonQueryAsync();
     }
 }
@@ -34,7 +35,7 @@ public sealed class BookingPaymentInbox : IOutboxBusinessHandler
 public sealed class BookingPaymentReconciler(NpgsqlDataSource db, SeatReservation.SeatReservationClient trip,
     IHttpClientFactory clients, ILogger<BookingPaymentReconciler> logger) : BackgroundService
 {
-    private sealed record Event(Guid Id, long BookingId, long PaymentId, string Status, decimal Amount, string Currency);
+    private sealed record Event(Guid Id, long BookingId, long PaymentId, string Status, decimal Amount, string Currency, Guid? Correlation);
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
@@ -44,17 +45,17 @@ public sealed class BookingPaymentReconciler(NpgsqlDataSource db, SeatReservatio
             {
                 var batch = new List<Event>();
                 await using (var command = db.CreateCommand("""
-                    SELECT event_id,booking_id,payment_id,status,amount,currency
+                    SELECT event_id,booking_id,payment_id,status,amount,currency,correlation_id
                     FROM booking_payment_events WHERE processed_at IS NULL AND next_retry_at<=now()
                     ORDER BY received_at LIMIT 20
                     """))
                 await using (var reader = await command.ExecuteReaderAsync(stoppingToken))
                     while (await reader.ReadAsync(stoppingToken))
                         batch.Add(new Event(reader.GetGuid(0), reader.GetInt64(1), reader.GetInt64(2),
-                            reader.GetString(3), reader.GetDecimal(4), reader.GetString(5)));
+                            reader.GetString(3), reader.GetDecimal(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetGuid(6)));
                 foreach (var item in batch)
                 {
-                    try { await Process(item, stoppingToken); }
+                    try { using var correlation = CorrelationContext.Begin(item.Correlation); await Process(item, stoppingToken); }
                     catch (Exception error) when (!stoppingToken.IsCancellationRequested)
                     {
                         logger.LogWarning(error, "Payment event {EventId} will be retried", item.Id);

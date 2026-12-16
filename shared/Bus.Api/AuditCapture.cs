@@ -36,8 +36,7 @@ public static class AuditCapture
             var template = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
             if (string.IsNullOrWhiteSpace(template) || template.Length > 200) return;
             if (!template.StartsWith('/')) template = "/" + template;
-            var correlation = Guid.TryParse(context.Request.Headers["x-correlation-id"], out var valid)
-                ? valid : Guid.NewGuid();
+            var correlation = CorrelationContext.Current ?? Guid.NewGuid();
             long? target = null;
             foreach (var value in context.Request.RouteValues.Values)
                 if (long.TryParse(value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0)

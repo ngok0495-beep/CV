@@ -8,7 +8,7 @@ using Npgsql;
 namespace Bus.Api;
 
 public sealed record BrokerIntegrationEvent(Guid Id, string Source, string Type, long AggregateId,
-    DateTimeOffset OccurredAt, string Payload);
+    DateTimeOffset OccurredAt, string Payload, Guid? CorrelationId = null);
 
 public static class BrokerTransport
 {
@@ -85,14 +85,16 @@ public sealed class BrokerInboxConsumer(NpgsqlDataSource db, IOutboxBusinessHand
         var inserted = await insert.ExecuteScalarAsync(context.CancellationToken) is not null;
         if (inserted)
         {
+            using var correlation = CorrelationContext.Begin(message.CorrelationId);
             await handler.ApplyAsync(connection, transaction,
                 new OutboxEnvelope(message.Id, message.Source, message.Type, message.AggregateId,
-                    message.OccurredAt, payload.RootElement.Clone()));
+                    message.OccurredAt, payload.RootElement.Clone(), message.CorrelationId));
             if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("AUDIT_SERVICE_URL")))
                 await OutboxInfrastructure.EnqueueAsync(connection, transaction, settings.Source, "audit.activity", 0,
                     new { actor_id = 0, actor_role = "SYSTEM", action = "CONSUME",
                         resource = message.Type.Length <= 180 && !message.Type.Contains('?') ? "/broker/" + message.Type : "/broker/event",
-                        target_id = message.AggregateId, status_code = 200, correlation_id = message.Id });
+                        target_id = message.AggregateId, status_code = 200,
+                        correlation_id = message.CorrelationId is { } id && id != Guid.Empty ? id : message.Id });
         }
         await transaction.CommitAsync(context.CancellationToken);
         MessagingDiagnostics.Processed(!inserted);
@@ -123,7 +125,7 @@ public sealed class BrokerOutboxPublisher(NpgsqlDataSource db, OutboxSettings se
                   AND ((event_type=ANY(@dual_types) AND broker_delivered_at IS NULL)
                     OR (event_type<>ALL(@dual_types) AND delivered_at IS NULL))
                 ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED
-            ) RETURNING id,source,event_type,aggregate_id,created_at,payload::text,attempts
+            ) RETURNING id,source,event_type,aggregate_id,created_at,payload::text,attempts,correlation_id
             """);
         claim.Parameters.AddWithValue("types", settings.BrokerTypes);
         claim.Parameters.AddWithValue("dual_types", settings.DualTypes);
@@ -131,7 +133,8 @@ public sealed class BrokerOutboxPublisher(NpgsqlDataSource db, OutboxSettings se
         await using (var reader = await claim.ExecuteReaderAsync(token))
             while (await reader.ReadAsync(token))
                 batch.Add((new BrokerIntegrationEvent(reader.GetGuid(0), reader.GetString(1),
-                    reader.GetString(2), reader.GetInt64(3), reader.GetDateTime(4), reader.GetString(5)), reader.GetInt32(6)));
+                    reader.GetString(2), reader.GetInt64(3), reader.GetDateTime(4), reader.GetString(5),
+                    reader.IsDBNull(7) ? null : reader.GetGuid(7)), reader.GetInt32(6)));
         foreach (var item in batch)
         {
             var success = false;

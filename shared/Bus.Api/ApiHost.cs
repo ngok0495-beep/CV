@@ -59,6 +59,7 @@ public static class ApiHost
             builder.Services.AddAuthorization();
         }
         var app = builder.Build();
+        CorrelationContext.Use(app);
         app.Use(async (context, next) =>
         {
             try { await next(context); }
