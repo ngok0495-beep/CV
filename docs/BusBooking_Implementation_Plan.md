@@ -219,7 +219,7 @@ The internal messaging diagnostics endpoint reports outbox backlog/retry and con
 
 Auth now audits anonymous failed logins without storing submitted credentials or email. The broker consumer queues a `SYSTEM` Audit event in the business inbox transaction; replay with the same event ID does not duplicate it. Admin can filter these roles and actor ID zero. [CI run 49063458186](https://github.com/ngok0495-beep/CV/actions/runs/49063458186) passed full regression on source commit `cc0775e`. See [Phase 17 audit](audits/phase-17.md). Phase 17 is accepted; Phase 18 covers HTTP, gRPC and broker trace continuity.
 
-Phase 18 locally verified one selected Booking REST → Trip gRPC → Booking outbox → RabbitMQ → Reporting Audit trace, including a single public correlation response header. The .NET 10 Release build, architecture tests, demo Compose validation and synthetic end-to-end test passed. The CI workflow contains the Phase 18 gate; a remote CI run has not yet been observed for these changes. See [Phase 18 audit](audits/phase-18.md). The current plan defines no later phase.
+Phase 18 verified one selected Booking REST → Trip gRPC → Booking outbox → RabbitMQ → Reporting Audit trace, including a single public correlation response header. The .NET 10 Release build, architecture tests, demo Compose validation and synthetic end-to-end test passed locally. [CI run 49768049260](https://github.com/ngok0495-beep/CV/actions/runs/49768049260) passed the full regression and Phase 18 gate on source commit `ad7a637`. See [Phase 18 audit](audits/phase-18.md). The current plan defines no later phase.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 

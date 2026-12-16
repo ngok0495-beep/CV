@@ -21,11 +21,11 @@ Updated: 2026-12-16. Phase 18 follows the accepted Phase 17 Audit coverage. Acce
 - [x] Local .NET 10 Release solution build passed with 0 warnings and 0 errors; all 4 architecture tests passed. `node --check scripts/integration-phase18.mjs` and demo Compose validation passed.
 - [x] Rebuilt the local Docker demo stack. The synthetic Phase 18 flow created booking #1168 in `AWAITING_PAYMENT`; Booking accepted Trip's echoed gRPC correlation, and the public REST response returned one matching `x-correlation-id` header.
 - [x] Admin Audit returned both the Booking `POST /bookings` event and the Reporting `CONSUME /broker/bookings.upserted` worker event under that same correlation ID. The integration test passed. Local ingress at `http://127.0.0.1:8080/` returned HTTP 200.
-- [x] The first remote CI run exposed an Auth regression in Phase 17: the Auth host had not installed the new correlation middleware. After adding it, the local Phase 17 anonymous-login Audit test passed without storing credentials or email. The corrected remote CI run is pending.
-- [x] The CI workflow now runs the same end-to-end Phase 18 test after the Phase 17 replay gate. A remote CI run for this change has not yet been observed from this workspace.
+- [x] The first remote CI run exposed an Auth regression in Phase 17: the Auth host had not installed the new correlation middleware. After adding it, the local Phase 17 anonymous-login Audit test passed without storing credentials or email.
+- [x] Source commit `ad7a637` passed [CI run 49768049260](https://github.com/ngok0495-beep/CV/actions/runs/49768049260): .NET 10 build/tests, Angular build/browser tests, Compose, Phase 1–17 regression, the new Phase 18 REST/gRPC/broker trace gate and MassTransit compatibility. CI stopped its demo stack without deleting volumes.
 
 ## Limits and handoff
 
 This phase verifies selected Booking → Trip gRPC → Booking outbox → RabbitMQ → Reporting → Audit continuity. It does not claim distributed tracing for every service path, a trace collector, or production release readiness. Previously stored outbox rows cannot be retroactively linked to their initiating request. An operator-controlled backup of real service data remains outside this synthetic demo acceptance.
 
-Phase 18 acceptance is complete for the selected path on the local demo stack. The implementation plan currently defines no Phase 19.
+Phase 18 acceptance is complete for the selected path locally and in CI. The implementation plan currently defines no Phase 19.
