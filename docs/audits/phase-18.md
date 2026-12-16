@@ -5,6 +5,7 @@ Updated: 2026-12-16. Phase 18 follows the accepted Phase 17 Audit coverage. Acce
 ## Scope and changes
 
 - The shared API host establishes one correlation ID for each incoming REST or gRPC request, accepts a valid nonempty `x-correlation-id`, generates one otherwise, and returns it in the response. Gateway now sets the final response header once after proxying.
+- Auth uses the same correlation middleware in its independent host. Its anonymous login-failure Audit event retains the incoming ID.
 - Booking forwards that ID to Trip's `HoldSeats` gRPC call and checks that Trip echoes the same ID before accepting the hold result.
 - The shared outbox stores a nullable `correlation_id` next to each event. HTTP and RabbitMQ publishers forward it; inbox consumers restore it while applying a business event. Worker Audit uses the initiating correlation when present and keeps the broker event ID as the fallback for older messages.
 - Booking's hold saga and payment event inbox also store the correlation so retry workers can preserve it when they later create outbox events. Event IDs and inbox uniqueness remain unchanged for idempotency.
@@ -20,6 +21,7 @@ Updated: 2026-12-16. Phase 18 follows the accepted Phase 17 Audit coverage. Acce
 - [x] Local .NET 10 Release solution build passed with 0 warnings and 0 errors; all 4 architecture tests passed. `node --check scripts/integration-phase18.mjs` and demo Compose validation passed.
 - [x] Rebuilt the local Docker demo stack. The synthetic Phase 18 flow created booking #1168 in `AWAITING_PAYMENT`; Booking accepted Trip's echoed gRPC correlation, and the public REST response returned one matching `x-correlation-id` header.
 - [x] Admin Audit returned both the Booking `POST /bookings` event and the Reporting `CONSUME /broker/bookings.upserted` worker event under that same correlation ID. The integration test passed. Local ingress at `http://127.0.0.1:8080/` returned HTTP 200.
+- [x] The first remote CI run exposed an Auth regression in Phase 17: the Auth host had not installed the new correlation middleware. After adding it, the local Phase 17 anonymous-login Audit test passed without storing credentials or email. The corrected remote CI run is pending.
 - [x] The CI workflow now runs the same end-to-end Phase 18 test after the Phase 17 replay gate. A remote CI run for this change has not yet been observed from this workspace.
 
 ## Limits and handoff

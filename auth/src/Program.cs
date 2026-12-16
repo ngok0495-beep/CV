@@ -103,6 +103,7 @@ await using (var backfill = app.Services.GetRequiredService<NpgsqlDataSource>().
       AND NOT EXISTS (SELECT 1 FROM outbox_events o WHERE o.source='auth'
           AND o.event_type='account.provisioned' AND o.aggregate_id=u."Id")
     """)) await backfill.ExecuteNonQueryAsync();
+CorrelationContext.Use(app);
 app.Use(async (context, next) =>
 {
     // Nginx overwrites this header at the loopback-only ingress after reading Cloudflare's visitor scheme.
