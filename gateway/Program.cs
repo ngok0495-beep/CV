@@ -47,7 +47,11 @@ app.Use(async (context, next) =>
     var correlation = Guid.TryParse(context.Request.Headers["x-correlation-id"], out var supplied)
         ? supplied : Guid.NewGuid();
     context.Request.Headers["x-correlation-id"] = correlation.ToString("D");
-    context.Response.Headers["x-correlation-id"] = correlation.ToString("D");
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers["x-correlation-id"] = correlation.ToString("D");
+        return Task.CompletedTask;
+    });
     await next();
 });
 app.UseRouting();

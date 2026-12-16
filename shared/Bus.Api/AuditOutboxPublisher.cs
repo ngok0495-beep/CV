@@ -28,7 +28,7 @@ public sealed class AuditOutboxPublisher(NpgsqlDataSource db, IHttpClientFactory
               AND delivered_at IS NULL AND next_attempt_at<=now()
               AND (locked_until IS NULL OR locked_until<now())
               ORDER BY created_at LIMIT 30 FOR UPDATE SKIP LOCKED)
-            RETURNING id,source,event_type,aggregate_id,created_at,payload::text,attempts
+            RETURNING id,source,event_type,aggregate_id,created_at,payload::text,attempts,correlation_id
             """);
         var batch = new List<(OutboxEnvelope Event, int Attempts)>();
         await using (var reader = await claim.ExecuteReaderAsync(token))
@@ -36,7 +36,8 @@ public sealed class AuditOutboxPublisher(NpgsqlDataSource db, IHttpClientFactory
             {
                 using var payload = JsonDocument.Parse(reader.GetString(5));
                 batch.Add((new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),
-                    reader.GetInt64(3),reader.GetDateTime(4),payload.RootElement.Clone()),reader.GetInt32(6)));
+                    reader.GetInt64(3),reader.GetDateTime(4),payload.RootElement.Clone(),
+                    reader.IsDBNull(7) ? null : reader.GetGuid(7)),reader.GetInt32(6)));
             }
         foreach (var item in batch)
         {
@@ -46,6 +47,8 @@ public sealed class AuditOutboxPublisher(NpgsqlDataSource db, IHttpClientFactory
                 using var request = new HttpRequestMessage(HttpMethod.Post, "/internal/events")
                     { Content = JsonContent.Create(item.Event) };
                 request.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));
+                if (item.Event.CorrelationId is { } correlation)
+                    request.Headers.Add("x-correlation-id", correlation.ToString("D"));
                 using var response = await clients.CreateClient("audit").SendAsync(request, token);
                 success = response.IsSuccessStatusCode;
                 if (!success) logger.LogWarning("Audit rejected {EventId}: HTTP {Status}",item.Event.Id,(int)response.StatusCode);

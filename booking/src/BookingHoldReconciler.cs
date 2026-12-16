@@ -11,17 +11,17 @@ public sealed class BookingHoldReconciler(NpgsqlDataSource db, SeatReservation.S
         {
             try
             {
-                var pending = new List<long>();
+                var pending = new List<(long Id, Guid? Correlation)>();
                 await using (var command = db.CreateCommand("""
-                    SELECT booking_id FROM booking_saga_states
+                    SELECT booking_id,correlation_id FROM booking_saga_states
                     WHERE state='PENDING_HOLD' AND next_retry_at<=now()
                     ORDER BY booking_id LIMIT 20
                     """))
                 await using (var reader = await command.ExecuteReaderAsync(stoppingToken))
-                    while (await reader.ReadAsync(stoppingToken)) pending.Add(reader.GetInt64(0));
-                foreach (var id in pending)
-                    try { await BookingCommands.ProgressAsync(db, trip, id, stoppingToken); }
-                    catch (Exception error) { logger.LogWarning(error, "Booking {BookingId} hold retry failed", id); }
+                    while (await reader.ReadAsync(stoppingToken)) pending.Add((reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetGuid(1)));
+                foreach (var item in pending)
+                    try { using var correlation = Bus.Api.CorrelationContext.Begin(item.Correlation); await BookingCommands.ProgressAsync(db, trip, item.Id, stoppingToken); }
+                    catch (Exception error) { logger.LogWarning(error, "Booking {BookingId} hold retry failed", item.Id); }
 
                 var expired = new List<(long Id, Guid Operation)>();
                 await using (var command = db.CreateCommand("""

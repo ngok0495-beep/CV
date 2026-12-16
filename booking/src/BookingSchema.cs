@@ -39,6 +39,7 @@ public static class BookingSchema
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
             ALTER TABLE booking_saga_states ADD COLUMN IF NOT EXISTS request_payload JSONB NOT NULL DEFAULT '{}'::jsonb;
+            ALTER TABLE booking_saga_states ADD COLUMN IF NOT EXISTS correlation_id UUID;
             CREATE TABLE IF NOT EXISTS booking_payment_events (
                 event_id UUID PRIMARY KEY, booking_id BIGINT NOT NULL, payment_id BIGINT NOT NULL,
                 status VARCHAR(20) NOT NULL, amount NUMERIC(12,2) NOT NULL,
@@ -47,6 +48,7 @@ public static class BookingSchema
                 last_error TEXT, received_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
             CREATE INDEX IF NOT EXISTS booking_payment_pending_idx ON booking_payment_events(next_retry_at) WHERE processed_at IS NULL;
+            ALTER TABLE booking_payment_events ADD COLUMN IF NOT EXISTS correlation_id UUID;
             CREATE TABLE IF NOT EXISTS idempotency_keys (
                 actor_id BIGINT NOT NULL, operation VARCHAR(80) NOT NULL, key_hash CHAR(64) NOT NULL,
                 request_hash CHAR(64) NOT NULL, booking_id BIGINT NOT NULL REFERENCES bookings(id),

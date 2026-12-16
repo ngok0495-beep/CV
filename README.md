@@ -86,7 +86,7 @@ Luồng hiện tại: Auth → User → Booking; Catalog → Trip → Booking �
 .\scripts\seed-demo.ps1 -ApiKey $env:INTERNAL_API_KEY
 ```
 
-Script tạo Catalog, Trip, tài khoản mẫu, Booking và Payment `PENDING`; nó chờ event đồng bộ trước các bước phụ thuộc. Nếu không truyền mật khẩu qua `DEMO_USER_PASSWORD`, script tạo mật khẩu ngẫu nhiên và lưu trong `scripts/.demo-credentials.json` (đã được `.gitignore`). Không dùng trạng thái payment do client cập nhật làm bằng chứng thanh toán thật. Luồng giữ ghế, hết hạn booking và xác nhận thanh toán thật chưa được triển khai.
+Script tạo Catalog, Trip, tài khoản mẫu, Booking và Payment `PENDING`; nó chờ event đồng bộ trước các bước phụ thuộc. Nếu không truyền mật khẩu qua `DEMO_USER_PASSWORD`, script tạo mật khẩu ngẫu nhiên và lưu trong `scripts/.demo-credentials.json` (đã được `.gitignore`). Không dùng trạng thái payment do client cập nhật làm bằng chứng thanh toán thật. Luồng giữ ghế, hết hạn booking và xác nhận thanh toán qua webhook sandbox được mô tả ở Phase 3–5 bên dưới.
 
 ## Phase 2: danh mục và tìm chuyến
 
@@ -156,3 +156,7 @@ Nginx is the only published port (`127.0.0.1:8080`); internal APIs, gRPC, metric
 ## Phase 15: V3 demo release
 
 Start the local stack with `docker compose --env-file .env.demo -f compose.demo.yml up -d --build`, confirm the Demo Environment banner at `http://127.0.0.1:8080/`, then run `cloudflared tunnel --url http://127.0.0.1:8080`. Share only the current temporary HTTPS URL with authorized testers. Stop the tunnel with Ctrl+C before `docker compose --env-file .env.demo -f compose.demo.yml down`; omit `-v` to preserve demo volumes. The [demo release runbook](docs/runbooks/demo-release.md) covers test accounts, four-role checks, signed mock payment, simulated GPS, WebSocket reconnect, security limits, CI and private backup. The app uses only synthetic data and the mock provider; CI does not deploy to the host. See [D35](docs/decisions/D35-demo-release-boundary.md), the [Phase 15 audit](docs/audits/phase-15.md) and [CI run 48959665667](https://github.com/ngok0495-beep/CV/actions/runs/48959665667).
+
+## Phase 16–18: diagnostics, Audit coverage and trace continuity
+
+Private messaging diagnostics report outbox backlog, retries, consumer counters and RabbitMQ error-queue depth without exposing payloads. Audit covers failed anonymous logins and successful broker-worker commits. Booking now carries one correlation ID from its REST request through Trip gRPC, durable outbox and RabbitMQ to Reporting's worker Audit event; Auth uses the same ID for login-failure Audit. Existing event IDs still prevent duplicate inbox effects. [Phase 16](docs/audits/phase-16.md), [Phase 17](docs/audits/phase-17.md) and [Phase 18](docs/audits/phase-18.md) record the limits and evidence. [CI run 49768049260](https://github.com/ngok0495-beep/CV/actions/runs/49768049260) passed the Phase 1–18 regression and end-to-end trace check. This remains a synthetic local demo, not a production deployment.
