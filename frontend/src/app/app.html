@@ -1,28 +1,69 @@
-<header class="site-header"><a class="brand" href="/" aria-label="BusBooking - Trang chủ"><span class="brand-mark">B</span><span><strong>BusBooking</strong><small>Đi xa thật dễ</small></span></a>
-  <nav aria-label="Điều hướng chính">@if (!token || role === 'USER') { <a href="#search-title">Tìm chuyến</a> }<span>Vé xe & hành trình</span></nav>
-  <div class="header-actions">@if (token) { <span class="role-pill">{{ role }}</span><button type="button" class="header-button" (click)="logout()">Đăng xuất</button> }
-    @else { <button type="button" class="header-button" (click)="showLogin = true">Đăng nhập</button> }</div>
+<header class="site-header">
+  <a class="brand" href="/" aria-label="BusBooking - Trang chủ">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 17H4a1 1 0 0 1-1-1V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v9a1 1 0 0 1-1 1h-1"/>
+        <circle cx="7.5" cy="17.5" r="2"/>
+        <circle cx="16.5" cy="17.5" r="2"/>
+        <path d="M9.5 17.5h5M3 11h18M7 3v8M12 3v8M17 3v8"/>
+      </svg>
+    </span>
+    <span>
+      <strong>BusBooking</strong>
+      <small>Về nhà thật gần</small>
+    </span>
+  </a>
+  <nav aria-label="Điều hướng chính">
+    @if (!token || role === 'USER') { <a href="#search-title">Tìm chuyến xe</a> }
+    <span>Đặt vé &amp; theo dõi hành trình</span>
+  </nav>
+  <div class="header-actions">
+    @if (token) {
+      <span class="role-pill">{{ role }}</span>
+      <button type="button" class="header-button" (click)="logout()">Đăng xuất</button>
+    } @else {
+      <button type="button" class="header-button" (click)="showLogin = true">Đăng nhập</button>
+    }
+  </div>
 </header>
+
 <main>
-  @if (!token || !role || role === 'USER') { <app-booking-search [token]="token" (loginRequested)="showLogin = true" (bookingCreated)="refresh()"></app-booking-search> }
+  @if (!token || !role || role === 'USER') {
+    <app-booking-search [token]="token" (loginRequested)="showLogin = true" (bookingCreated)="refresh()"></app-booking-search>
+  }
+
   @if (!token) {
-    @if (showLogin) { <div class="auth-backdrop" (click)="showLogin = false"><section class="card login" role="dialog" aria-modal="true" aria-labelledby="auth-title" (click)="$event.stopPropagation()"><button type="button" class="close-login" (click)="showLogin = false" aria-label="Đóng đăng nhập">×</button><span class="eyebrow">{{ authMode === 'login' ? 'CHÀO MỪNG TRỞ LẠI' : 'BẮT ĐẦU CHUYẾN ĐI' }}</span><h1 id="auth-title">{{ authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</h1><p>Tiếp tục đặt vé và xem hành trình của bạn.</p>
-      @if (authError) { <p class="auth-error" role="alert">{{ authError }}</p> }
-      @if (authNotice) { <p class="auth-notice" role="status">{{ authNotice }}</p> }
-      @if (authMode === 'login') { <form (ngSubmit)="login()"><label>Email<input type="email" name="email" [(ngModel)]="email" required autocomplete="username"></label>
-        <label>Mật khẩu<input type="password" name="password" [(ngModel)]="password" required autocomplete="current-password"></label>
-        <button type="submit" [disabled]="busy">{{ busy ? 'Đang đăng nhập...' : 'Đăng nhập' }}</button></form>
-        <p class="auth-switch">Chưa có tài khoản? <button type="button" (click)="authMode = 'register'; authError = ''; authNotice = ''">Đăng ký</button></p>
-      } @else { <form (ngSubmit)="register()"><label>Họ và tên<input name="fullName" [(ngModel)]="fullName" maxlength="200" required autocomplete="name"></label>
-        <label>Email<input type="email" name="registerEmail" [(ngModel)]="email" required autocomplete="email"></label>
-        <label>Số điện thoại (tùy chọn)<input type="tel" name="phone" [(ngModel)]="phone" maxlength="30" autocomplete="tel"></label>
-        <label>Mật khẩu<input type="password" name="registerPassword" [(ngModel)]="password" required autocomplete="new-password" minlength="12"></label>
-        <label>Nhập lại mật khẩu<input type="password" name="confirmPassword" [(ngModel)]="confirmPassword" required autocomplete="new-password"></label>
-        <small>Ít nhất 12 ký tự.</small>
-        <button type="submit" [disabled]="busy">{{ busy ? 'Đang tạo...' : 'Tạo tài khoản' }}</button></form>
-        <p class="auth-switch">Đã có tài khoản? <button type="button" (click)="authMode = 'login'; authError = ''">Đăng nhập</button></p>
-      }
-    </section></div> }
+    @if (showLogin) {
+      <div class="auth-backdrop" (click)="showLogin = false">
+        <section class="card login" role="dialog" aria-modal="true" aria-labelledby="auth-title" (click)="$event.stopPropagation()">
+          <button type="button" class="close-login" (click)="showLogin = false" aria-label="Đóng đăng nhập">×</button>
+          <span class="eyebrow">{{ authMode === 'login' ? 'CHÀO MỪNG BẠN QUAY LẠI' : 'THÀNH VIÊN MỚI' }}</span>
+          <h1 id="auth-title">{{ authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</h1>
+          <p>{{ authMode === 'login' ? 'Đăng nhập để giữ chỗ nhanh và xem lại vé của bạn.' : 'Chỉ mất một phút để bắt đầu đặt vé cho mọi hành trình.' }}</p>
+          @if (authError) { <p class="auth-error" role="alert">{{ authError }}</p> }
+          @if (authNotice) { <p class="auth-notice" role="status">{{ authNotice }}</p> }
+          @if (authMode === 'login') {
+            <form (ngSubmit)="login()">
+              <label>Email<input type="email" name="email" [(ngModel)]="email" required autocomplete="username" placeholder="ban@example.com"></label>
+              <label>Mật khẩu<input type="password" name="password" [(ngModel)]="password" required autocomplete="current-password" placeholder="Nhập mật khẩu"></label>
+              <button type="submit" [disabled]="busy">{{ busy ? 'Đang đăng nhập...' : 'Đăng nhập' }}</button>
+            </form>
+            <p class="auth-switch">Chưa có tài khoản? <button type="button" (click)="authMode = 'register'; authError = ''; authNotice = ''">Đăng ký ngay</button></p>
+          } @else {
+            <form (ngSubmit)="register()">
+              <label>Họ và tên<input name="fullName" [(ngModel)]="fullName" maxlength="200" required autocomplete="name" placeholder="Nguyễn Văn A"></label>
+              <label>Email<input type="email" name="registerEmail" [(ngModel)]="email" required autocomplete="email" placeholder="ban@example.com"></label>
+              <label>Số điện thoại (tùy chọn)<input type="tel" name="phone" [(ngModel)]="phone" maxlength="30" autocomplete="tel" placeholder="0901 234 567"></label>
+              <label>Mật khẩu<input type="password" name="registerPassword" [(ngModel)]="password" required autocomplete="new-password" minlength="12" placeholder="Ít nhất 12 ký tự"></label>
+              <label>Nhập lại mật khẩu<input type="password" name="confirmPassword" [(ngModel)]="confirmPassword" required autocomplete="new-password" placeholder="Nhập lại mật khẩu"></label>
+              <small>Mật khẩu nên dài ít nhất 12 ký tự để bảo vệ tài khoản.</small>
+              <button type="submit" [disabled]="busy">{{ busy ? 'Đang tạo...' : 'Tạo tài khoản' }}</button>
+            </form>
+            <p class="auth-switch">Đã có tài khoản? <button type="button" (click)="authMode = 'login'; authError = ''">Đăng nhập</button></p>
+          }
+        </section>
+      </div>
+    }
   } @else if (role === 'ADMIN') {
     <div class="heading"><h1>Giám sát mô phỏng</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
     <section class="card"><label>Mã chuyến<input type="number" min="1" name="adminTripId" [(ngModel)]="adminTripId"></label>
@@ -86,16 +127,16 @@
       @if (auditCursor) { <button type="button" class="secondary below" (click)="loadAdminAudit(false)">Xem thêm</button> }
     </section>
   } @else if (role === 'USER') {
-    <div class="heading"><h1>Theo dõi chuyến xe</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
-    <section class="card"><p class="hint">Chỉ vé hợp lệ của bạn mới được xem vị trí mô phỏng.</p>
+    <div class="heading"><h1>Vé &amp; hành trình của bạn</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <section class="card"><p class="hint">Chọn một vé hợp lệ bên dưới để xem vị trí xe mô phỏng theo thời gian thực.</p>
       @for (ticket of userTickets; track ticket.id) {
         <button class="assignment" type="button" (click)="chooseUserTicket(ticket)" [class.active]="userTripId === +ticket.trip_id">
-          <strong>Chuyến #{{ ticket.trip_id }} · Ghế {{ ticket.seat_code }}</strong><small>Vé {{ ticket.status }}</small>
+          <strong>Chuyến #{{ ticket.trip_id }} · Ghế {{ ticket.seat_code }}</strong><small>Trạng thái vé: {{ ticket.status }}</small>
         </button>
-      } @empty { <p>Chưa có vé.</p> }
+      } @empty { <p class="hint">Bạn chưa có vé nào. Hãy tìm chuyến ở trên để đặt vé nhé.</p> }
       @if (userTripId) {
         <section class="tracking"><h2>Vị trí mô phỏng · Simulation</h2>
-          <p class="hint">{{ trackingStatus }}. ETA chỉ là ước lượng demo.</p>
+          <p class="hint">{{ trackingStatus }}. Thời gian dự kiến chỉ mang tính minh họa demo.</p>
           @if (tracking && tracking.tripId === userTripId) {
             <div class="track-line"><span class="track-marker" [style.left.%]="tracking.progressPercent">🚌</span></div>
             <p>Tiến độ {{ tracking.progressPercent }}% · Điểm {{ tracking.sequence }}</p>
@@ -116,7 +157,7 @@
       } @empty { <p>Chưa có ca trực.</p> }
       <div class="actions"><button type="button" (click)="clock('clock-in')" [disabled]="busy || !selectedShiftId">Vào ca</button>
         <button type="button" class="secondary" (click)="clock('clock-out')" [disabled]="busy || !selectedShiftId">Kết thúc ca</button></div>
-      <button type="button" (click)="loadShiftReport()" [disabled]="busy || !selectedShiftId">Xem báo cáo ca</button>
+      <button type="button" class="below" (click)="loadShiftReport()" [disabled]="busy || !selectedShiftId">Xem báo cáo ca</button>
       @if (shiftReport) { <pre class="report">{{ shiftReport | json }}</pre> }
     </section>
     <section class="card"><h2>Chuyến của nhà xe</h2>
@@ -161,8 +202,8 @@
         <button type="submit" [disabled]="busy">Gửi yêu cầu</button></form>
     </section>
   } @else {
-    <div class="heading"><h1>Lịch chuyến</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
-    <div class="layout"><section class="card"><h2>Phân công</h2>
+    <div class="heading"><h1>Lịch chạy xe của tài xế</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <div class="layout"><section class="card"><h2>Chuyến được phân công</h2>
       @for (item of assignments; track item.id) {
         <button class="assignment" type="button" (click)="select(item)" [class.active]="selected?.id === item.id">
           <strong>Chuyến #{{ item.trip_id }}</strong><span>{{ item.starts_at | date:'short' }}</span><small>{{ item.status }}</small>
