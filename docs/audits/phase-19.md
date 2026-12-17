@@ -20,8 +20,10 @@ Updated: 2026-12-17. This phase was added after Phase 18 to complete the web int
 - [x] A local desktop browser flow at 1440 px used synthetic API responses and verified the full city list after selection, trip results, selected seat price, login dialog and absence of horizontal overflow. It did not use real accounts or payment data.
 - [x] Four synthetic desktop sign-ins rendered the Admin, User, Employee and Driver dashboards without horizontal overflow. Each request was answered by a browser fixture; no real account was used.
 - [x] The selected seat hover state and Vietnamese price formatting passed the desktop browser check.
-- [ ] Full remote CI on this source branch is pending. Docker Desktop was not running on this machine, so no local Compose integration check was attempted for this phase. Phase 18's full backend CI remains green.
+- [x] Source commit `c6d744d` passed [CI run 49975881873](https://github.com/ngok0495-beep/CV/actions/runs/49975881873): .NET 10 build/tests, Angular build/browser tests, Compose and Phase 1–18 integration regression. CI stopped its demo stack without deleting volumes.
 
 ## Limits
 
-The browser flow uses synthetic responses because the local Docker daemon is unavailable. It verifies the web presentation and client interactions; the existing service integration suite remains the source of evidence for backend behavior. This phase does not claim a production release or deploy the application.
+The local desktop browser flow used synthetic responses because the local Docker daemon was unavailable. It verifies the web presentation and client interactions; the green CI service integration suite is the source of evidence for backend behavior. This phase does not claim a production release or deploy the application.
+
+Phase 19 desktop web acceptance is complete locally and in CI.

@@ -163,4 +163,4 @@ Private messaging diagnostics report outbox backlog, retries, consumer counters 
 
 ## Phase 19: desktop booking web
 
-The desktop Angular page brings search, featured routes, departure times, seat selection, passenger details and sign-in into one booking flow. Prices and Angular dates use the Vietnamese locale. The yellow demo notice remains in the footer. A synthetic desktop browser check covers city selectors, results, seat pricing and the login dialog; see [Phase 19 audit](docs/audits/phase-19.md). This work does not deploy the application.
+The desktop Angular page brings search, featured routes, departure times, seat selection, passenger details and sign-in into one booking flow. Prices and Angular dates use the Vietnamese locale. The demo notice remains in the footer. Synthetic desktop browser checks cover city selectors, results, seat pricing, the login dialog and all four role dashboards. [Phase 19 audit](docs/audits/phase-19.md) and [CI run 49975881873](https://github.com/ngok0495-beep/CV/actions/runs/49975881873) record the evidence. This work does not deploy the application.

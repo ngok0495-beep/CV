@@ -222,7 +222,7 @@ Auth now audits anonymous failed logins without storing submitted credentials or
 
 Phase 18 verified one selected Booking REST → Trip gRPC → Booking outbox → RabbitMQ → Reporting Audit trace, including a single public correlation response header. The .NET 10 Release build, architecture tests, demo Compose validation and synthetic end-to-end test passed locally. [CI run 49768049260](https://github.com/ngok0495-beep/CV/actions/runs/49768049260) passed the full regression and Phase 18 gate on source commit `ad7a637`. See [Phase 18 audit](audits/phase-18.md). Phase 19 was subsequently added for desktop web completion at the user's request.
 
-Phase 19 finalizes the desktop booking UI without changing service contracts or databases. The existing six local UI edits were reviewed and checked in a desktop browser; Angular now uses `vi-VN` formatting for prices and dates, and selected seats remain visibly selected on hover. The local build, four browser tests and a synthetic desktop flow passed. See [Phase 19 audit](audits/phase-19.md). No deployment is part of this phase.
+Phase 19 finalizes the desktop booking UI without changing service contracts or databases. The existing six local UI edits were reviewed and checked in a desktop browser; Angular now uses `vi-VN` formatting for prices and dates, and selected seats remain visibly selected on hover. The local build, four browser tests, a synthetic desktop booking flow and four-role dashboard checks passed. [CI run 49975881873](https://github.com/ngok0495-beep/CV/actions/runs/49975881873) passed the full regression on source commit `c6d744d`. See [Phase 19 audit](audits/phase-19.md). No deployment is part of this phase.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 
