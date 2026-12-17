@@ -160,3 +160,7 @@ Start the local stack with `docker compose --env-file .env.demo -f compose.demo.
 ## Phase 16–18: diagnostics, Audit coverage and trace continuity
 
 Private messaging diagnostics report outbox backlog, retries, consumer counters and RabbitMQ error-queue depth without exposing payloads. Audit covers failed anonymous logins and successful broker-worker commits. Booking now carries one correlation ID from its REST request through Trip gRPC, durable outbox and RabbitMQ to Reporting's worker Audit event; Auth uses the same ID for login-failure Audit. Existing event IDs still prevent duplicate inbox effects. [Phase 16](docs/audits/phase-16.md), [Phase 17](docs/audits/phase-17.md) and [Phase 18](docs/audits/phase-18.md) record the limits and evidence. [CI run 49768049260](https://github.com/ngok0495-beep/CV/actions/runs/49768049260) passed the Phase 1–18 regression and end-to-end trace check. This remains a synthetic local demo, not a production deployment.
+
+## Phase 19: desktop booking web
+
+The desktop Angular page brings search, featured routes, departure times, seat selection, passenger details and sign-in into one booking flow. Prices and Angular dates use the Vietnamese locale. The demo notice remains in the footer. Synthetic desktop browser checks cover city selectors, results, seat pricing, the login dialog and all four role dashboards. [Phase 19 audit](docs/audits/phase-19.md) and [CI run 49975881873](https://github.com/ngok0495-beep/CV/actions/runs/49975881873) record the evidence. This work does not deploy the application.

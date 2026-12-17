@@ -28,4 +28,4 @@ Updated: 2026-12-16. Phase 18 follows the accepted Phase 17 Audit coverage. Acce
 
 This phase verifies selected Booking → Trip gRPC → Booking outbox → RabbitMQ → Reporting → Audit continuity. It does not claim distributed tracing for every service path, a trace collector, or production release readiness. Previously stored outbox rows cannot be retroactively linked to their initiating request. An operator-controlled backup of real service data remains outside this synthetic demo acceptance.
 
-Phase 18 acceptance is complete for the selected path locally and in CI. The implementation plan currently defines no Phase 19.
+Phase 18 acceptance is complete for the selected path locally and in CI. Phase 19 desktop web work was subsequently added at the user's request.
