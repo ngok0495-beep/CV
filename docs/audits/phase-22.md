@@ -20,6 +20,7 @@ Updated: 2026-12-24. Scope: local web checkout and payment service. No external 
 - [x] With Stripe variables absent, Stripe webhook returned 404 and mock checkout remained functional.
 - [x] [CI run 51534381381](https://github.com/ngok0495-beep/CV/actions/runs/51534381381) passed the full .NET 10, Angular and Compose regression on source commit `a1d69cd`.
 - [x] PR #9 merged the phase history through Phase 22 into repository default branch `main` (no `master` branch). No deployment workflow exists.
+- [x] [CI run 51552392027](https://github.com/ngok0495-beep/CV/actions/runs/51552392027) passed the full regression on the `main` merge commit `c451049`.
 - [x] After restarting the local demo stack, Redis returned `PONG`; an authenticated synthetic reporting query returned HTTP 200 and populated its Redis cache. RabbitMQ listed five integration queues, each with one consumer and no pending messages.
 - [ ] Real Stripe test Checkout creation, signed delivery through Stripe CLI, and Stripe refund still require test credentials in the ignored local `.env.demo`. No live provider payment was claimed.
 
