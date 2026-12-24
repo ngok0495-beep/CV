@@ -225,7 +225,7 @@ Phase 18 verified one selected Booking REST → Trip gRPC → Booking outbox →
 
 Phase 19 finalizes the desktop booking UI without changing service contracts or databases. The existing six local UI edits were reviewed and checked in a desktop browser; Angular now uses `vi-VN` formatting for prices and dates, and selected seats remain visibly selected on hover. The local build, four browser tests, a synthetic desktop booking flow and four-role dashboard checks passed. [CI run 49975881873](https://github.com/ngok0495-beep/CV/actions/runs/49975881873) passed the full regression on source commit `c6d744d`. See [Phase 19 audit](audits/phase-19.md). No deployment is part of this phase.
 
-Phase 20 sets the Auth access token and refresh family to an absolute one-hour deadline, including existing families by checking their original creation time. The Angular desktop page clears its local session at expiry and scrolls to the selected trip's seat and passenger section after loading seats. See [Phase 20 audit](audits/phase-20.md). No deployment is part of this phase.
+Phase 20 sets the Auth access token and refresh family to an absolute one-hour deadline, including existing families by checking their original creation time. The Angular desktop page retains the token and original deadline in same-tab session storage so F5 can restore a validated account, clears the session at expiry or logout, and scrolls to the selected trip's seat and passenger section after loading seats. See [Phase 20 audit](audits/phase-20.md). No external deployment is part of this phase.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 

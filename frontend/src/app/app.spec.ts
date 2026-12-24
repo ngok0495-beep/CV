@@ -3,11 +3,14 @@ import { App } from './app';
 
 describe('App', () => {
   beforeEach(async () => {
+    sessionStorage.removeItem('busbooking.webSession');
     spyOn(window, 'fetch').and.resolveTo(new Response('[]', { status: 200 }));
     await TestBed.configureTestingModule({
       imports: [App],
     }).compileComponents();
   });
+
+  afterEach(() => sessionStorage.removeItem('busbooking.webSession'));
 
   it('should create the app', () => {
     const fixture = TestBed.createComponent(App);
@@ -38,10 +41,42 @@ describe('App', () => {
     app.password = 'Synthetic!123';
     await app.login();
     expect(app.token).toBe('synthetic-token');
+    expect(sessionStorage.getItem('busbooking.webSession')).toContain('synthetic-token');
     app['startSessionTimer'](0.01);
     await new Promise(resolve => setTimeout(resolve, 30));
     expect(app.token).toBe('');
     expect(app.showLogin).toBeTrue();
     expect(app.authNotice).toContain('hết hạn');
+    expect(sessionStorage.getItem('busbooking.webSession')).toBeNull();
+  });
+
+  it('restores the same session after a page reload without extending its deadline', async () => {
+    const fetchSpy = window.fetch as jasmine.Spy;
+    fetchSpy.and.callFake(async input => {
+      const path = String(input);
+      const body = path === '/auth/login' ? { token: 'reload-token', expires_in: 3600 }
+        : path === '/auth/me' ? { role: 'USER' } : [];
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    const first = TestBed.createComponent(App);
+    first.detectChanges();
+    first.componentInstance.email = 'synthetic@example.test';
+    first.componentInstance.password = 'Synthetic!123';
+    await first.componentInstance.login();
+    const stored = sessionStorage.getItem('busbooking.webSession');
+    expect(stored).toBeTruthy();
+    first.destroy();
+
+    const reloaded = TestBed.createComponent(App);
+    reloaded.detectChanges();
+    for (let attempt = 0; attempt < 50 && reloaded.componentInstance.role !== 'USER'; attempt++)
+      await new Promise(resolve => setTimeout(resolve, 20));
+    reloaded.detectChanges();
+    expect(reloaded.componentInstance.token).toBe('reload-token');
+    expect(reloaded.componentInstance.role).toBe('USER');
+    expect(sessionStorage.getItem('busbooking.webSession')).toBe(stored);
+    expect(fetchSpy.calls.allArgs().filter(args => String(args[0]) === '/auth/login').length).toBe(1);
+    reloaded.componentInstance.logout();
+    expect(sessionStorage.getItem('busbooking.webSession')).toBeNull();
   });
 });
