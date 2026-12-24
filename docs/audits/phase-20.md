@@ -19,8 +19,9 @@ Updated: 2026-12-24. Scope: local desktop web and Auth session behavior. No prod
 - [x] `npm test -- --watch=false --browsers=ChromeHeadless` in `frontend`, using local Edge, passed 5/5.
 - [x] Follow-up Angular browser suite passed 6/6 in local headless Edge, including F5 persistence, unchanged expiry, expiry cleanup and logout cleanup.
 - [x] Local Compose Auth returned HTTP 200 and `expires_in = 3600` for the synthetic User account. Local Nginx was rebuilt with the updated Angular bundle and `http://127.0.0.1:8080/` returned HTTP 200. Existing Compose volumes were retained.
+- [x] [CI run 51504943345, attempt 2](https://github.com/ngok0495-beep/CV/actions/runs/51504943345/attempts/2) passed the full .NET 10, Angular and Compose regression for the F5 follow-up on source commit `b293763`.
 - [x] [CI run 51501338329](https://github.com/ngok0495-beep/CV/actions/runs/51501338329) passed the full .NET 10, Angular and Compose integration regression on source commit `e1da025`, including the updated Phase 1 session assertions.
 
 ## Limits
 
-The browser expiry test shortens its timer after sign-in so it does not wait one hour. The Compose integration check verifies token expiry claims and refresh behavior against running services. No external deployment was performed.
+The browser expiry test shortens its timer after sign-in so it does not wait one hour. The Compose integration check verifies token expiry claims and refresh behavior against running services. The first CI attempt for `b293763` timed out waiting 30 seconds for the Phase 18 Reporting broker Audit record; attempt 2 passed unchanged, so this async test has a timing sensitivity. No external deployment was performed.
