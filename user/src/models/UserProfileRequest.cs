@@ -8,3 +8,7 @@ public sealed record UserProfileRequest(
     string? Phone,
     [property: JsonPropertyName("full_name")] string? FullName,
     string? Role);
+
+public sealed record UserProfileUpdateRequest(
+    string? Phone,
+    [property: JsonPropertyName("full_name")] string? FullName);

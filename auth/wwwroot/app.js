@@ -1,4 +1,5 @@
 const tokenKey = 'busbooking.accessToken';
+const refreshKey = 'busbooking.refreshToken';
 const loadingView = document.getElementById('loading-view');
 const loginView = document.getElementById('login-view');
 const accountView = document.getElementById('account-view');
@@ -22,12 +23,27 @@ function message(element, value) {
 }
 
 async function accountFor(token) {
-  const response = await fetch('/auth/me', {
+  let response = await fetch('/auth/me', {
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store'
   });
   if (response.status === 401) {
+    const refresh = sessionStorage.getItem(refreshKey);
+    const renewed = await fetch('/auth/refresh', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
+      credentials: 'same-origin', cache: 'no-store'
+    });
+    if (renewed.ok) {
+      const session = await renewed.json();
+      sessionStorage.setItem(tokenKey, session.token);
+      if (session.refresh_token) sessionStorage.setItem(refreshKey, session.refresh_token);
+      response = await fetch('/auth/me', { headers: { Authorization: `Bearer ${session.token}` }, cache: 'no-store' });
+    }
+  }
+  if (response.status === 401) {
     sessionStorage.removeItem(tokenKey);
+    sessionStorage.removeItem(refreshKey);
     show('login');
     message(loginMessage, 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
     return;
@@ -76,6 +92,7 @@ loginForm.addEventListener('submit', async (event) => {
     const result = await response.json();
     if (!result.token || result.token_type !== 'Bearer') throw new Error('Phản hồi đăng nhập không hợp lệ.');
     sessionStorage.setItem(tokenKey, result.token);
+    if (result.refresh_token) sessionStorage.setItem(refreshKey, result.refresh_token);
     passwordInput.value = '';
     await accountFor(result.token);
   } catch {
@@ -86,8 +103,21 @@ loginForm.addEventListener('submit', async (event) => {
   }
 });
 
-document.getElementById('logout-button').addEventListener('click', () => {
+document.getElementById('logout-button').addEventListener('click', async () => {
+  const refresh = sessionStorage.getItem(refreshKey);
+  try {
+    const response = await fetch('/auth/logout', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
+      credentials: 'same-origin', cache: 'no-store'
+    });
+    if (!response.ok) throw new Error('Logout failed');
+  } catch {
+    message(accountMessage, 'Chưa thể thu hồi phiên trên máy chủ. Vui lòng thử lại.');
+    return;
+  }
   sessionStorage.removeItem(tokenKey);
+  sessionStorage.removeItem(refreshKey);
   passwordInput.value = '';
   document.getElementById('account-email').textContent = '';
   document.getElementById('account-role').textContent = '';

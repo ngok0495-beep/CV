@@ -1,0 +1,18 @@
+# Phase 3 audit (accepted)
+
+Scope: Booking command, Trip seat hold, HTTP/RPC idempotency, 100-request race, expiry and recovery. No payment confirmation or ticket issuance in this phase.
+
+Before migration, `pg_dump -Fc` archives for Trip (29,103 bytes) and Booking (24,651 bytes) were copied from the PostgreSQL container to ignored `.repo-git/backups/phase3-trip-before.dump` and `phase3-booking-before.dump`. `pg_restore -l` read both archives. Existing databases and volumes were retained.
+
+## Checklist and evidence
+
+- [x] Trip migration added `seat_holds`, `seat_hold_items`, `trip_seats.hold_id`; Booking migration added saga state and idempotency tables without removing old bookings. Both services started on the existing Compose volume.
+- [x] Local `.NET 10` solution restore/build passed with 0 warnings/errors; Booking and Trip Docker images built and started.
+- [x] `scripts/integration-phase3.mjs`: User owned booking, wrong User denied, server price 200000 VND, same key returned same booking, another payload with same key returned 409. Twenty concurrent HTTP requests with one key returned one booking. One hundred concurrent requests for one seat produced exactly one valid hold after Booking admission was bounded to 16 concurrent commands; initial unbounded run exhausted PostgreSQL connections (SQLSTATE 53300), which motivated the bound.
+- [x] `tests/TripHold.Probe`: 20 concurrent gRPC retries with one operation ID returned the same hold; missing service key rejected; changed payload with same operation ID rejected; repeated release/commit were idempotent; commit after release rejected. Local Trip hold was forced past expiry in test data; worker marked it `EXPIRED`, seat became `AVAILABLE`, and gRPC status agreed.
+- [x] Booking expiry: a test hold and booking expiry were advanced on the local test data; Trip released A1 and Booking changed booking 96 to `EXPIRED`.
+- [x] Recovery: Trip stopped before `POST /bookings`; Booking returned `202 PENDING_HOLD`. Booking then stopped; Trip and Booking restarted. The worker retried with the persisted operation ID and booking 199 reached `AWAITING_PAYMENT` with A4 `HELD`.
+- [x] After Docker Desktop resumed, the 13-container demo stack stayed healthy. Phase 0, Phase 1, Phase 2 and Phase 3 integration scripts all passed on the migrated local volume. The latest Phase 3 run used trip 16 and booking 334: 100 competing requests produced one A2 hold, 20 same-key HTTP requests produced one A5 booking, direct gRPC operation retries produced one A3 hold, expiry released A1/A4, and Booking marked booking 334 `EXPIRED`. A second Trip/Booking stop and restart recovered booking 458 from `PENDING_HOLD` to `AWAITING_PAYMENT`. A startup race in the recovery test initially returned 502; the verification now waits for readiness/retries transient 502/503/504 and passed.
+- [x] Commit `26ee96a` on `phase3/booking-hold` passed [GitHub Actions run 47376550577](https://github.com/ngok0495-beep/CV/actions/runs/47376550577) on 2026-12-04. The successful job covered .NET restore/build/unit tests, Gateway/proto build, NuGet advisories, Angular build/test/npm audit, Compose smoke, Phase 0–3 integrations, 100-request seat race, gRPC hold/release/commit idempotency, expiry, Trip/Booking restart recovery, and MassTransit v8 with PostgreSQL/RabbitMQ.
+
+Phase 3 acceptance criteria are met on the branch above. The GitHub runner reported a non-blocking Node.js 20 deprecation annotation for `actions/checkout@v4`, `actions/setup-dotnet@v4` and `actions/setup-node@v4`; the job succeeded. The local demo stack and its volumes remain in place. Phase 4 starts separately after this audit.

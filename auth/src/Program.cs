@@ -1,4 +1,5 @@
 using System.Text;
+using Npgsql;
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -6,6 +7,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Bus.Api;
 using Auth.Models;
+using Auth;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = Environment.GetEnvironmentVariable("DATABASE_URL") ?? throw new InvalidOperationException("DATABASE_URL is required");
@@ -21,6 +25,8 @@ builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PO
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString));
 OutboxInfrastructure.AddServices(builder.Services, "auth", connectionString);
+builder.Services.AddScoped<AuthSessions>();
+builder.Services.AddScoped<AuthEmailTokens>();
 builder.Services.AddHttpClient("user", client => { client.BaseAddress = new Uri(userServiceUrl); client.Timeout = TimeSpan.FromSeconds(5); });
 foreach (var service in new[] { "catalog", "trip" })
 {
@@ -57,10 +63,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
         NameClaimType = JwtRegisteredClaimNames.Sub,
         RoleClaimType = "role",
-        ClockSkew = TimeSpan.FromMinutes(1)
+        ClockSkew = TimeSpan.Zero
     };
 });
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        $"{context.Connection.RemoteIpAddress}:{context.Request.Path}",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+});
 builder.Services.AddControllers();
 
 var app = builder.Build();
@@ -68,24 +85,53 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await Phase1Schema.ApplyAsync(db, scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<long>>>());
     try { await db.Users.AnyAsync(); }
     catch (Exception error) { throw new InvalidOperationException("Identity tables are missing. Migrate the existing user database before starting this service.", error); }
+    if (args.Contains("--seed-admin", StringComparer.Ordinal))
+    {
+        await Phase1Schema.SeedAdminAsync(scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(), db);
+        return;
+    }
 }
 await OutboxInfrastructure.InitializeAsync(app);
+await using (var backfill = app.Services.GetRequiredService<NpgsqlDataSource>().CreateCommand("""
+    INSERT INTO outbox_events(id,source,event_type,aggregate_id,payload)
+    SELECT gen_random_uuid(),'auth','account.provisioned',u."Id",
+        jsonb_build_object('email',u."Email",'role',u."Role",'is_active',u."IsActive")
+    FROM "AspNetUsers" u WHERE u."Role" IN ('DRIVER','EMPLOYEE')
+      AND NOT EXISTS (SELECT 1 FROM outbox_events o WHERE o.source='auth'
+          AND o.event_type='account.provisioned' AND o.aggregate_id=u."Id")
+    """)) await backfill.ExecuteNonQueryAsync();
+CorrelationContext.Use(app);
 app.Use(async (context, next) =>
 {
+    // Nginx overwrites this header at the loopback-only ingress after reading Cloudflare's visitor scheme.
+    if (context.Request.Headers["X-Demo-External-Proto"] == "https") context.Request.Scheme = "https";
     context.Response.Headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
     context.Response.Headers.XContentTypeOptions = "nosniff";
     await next();
 });
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseRateLimiter();
 app.UseAuthentication();
+AuditCapture.Use(app, "auth");
 app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/health", async (ApplicationDbContext db) =>
 {
     await db.Database.ExecuteSqlRawAsync("SELECT 1");
     return Results.Ok(new { service = "auth", database = "ok" });
+});
+app.MapGet("/internal/auth/accounts/{id:long}/driver-eligibility", async Task<IResult> (long id, HttpRequest request, ApplicationDbContext db) =>
+{
+    if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+    var account = await db.Users.Where(user => user.Id == id)
+        .Select(user => new { user.Role, user.IsActive, user.MustChangePassword }).FirstOrDefaultAsync();
+    return account is null ? Results.NotFound() : Results.Ok(new
+    {
+        eligible = account.Role == "DRIVER" && account.IsActive && !account.MustChangePassword
+    });
 });
 app.Run();

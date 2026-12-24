@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+    <PackageReference Include="Grpc.Core.Api" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="All" />
+    <Protobuf Include="grpc/catalog/v1/route_query.proto" GrpcServices="Both" />
+    <Protobuf Include="grpc/trip/v1/seat_reservation.proto" GrpcServices="Both" />
+    <Protobuf Include="grpc/booking/v1/booking_query.proto" GrpcServices="Both" />
+    <Protobuf Include="grpc/fleet/v1/vehicle_query.proto" GrpcServices="Both" />
+    <Protobuf Include="grpc/trip/v1/trip_query.proto" GrpcServices="Both" />
+    <Protobuf Include="grpc/driver/v1/driver_eligibility.proto" GrpcServices="Both" />
+    <Protobuf Include="grpc/dispatch/v1/assignment_query.proto" GrpcServices="Both" />
+  </ItemGroup>
+</Project>

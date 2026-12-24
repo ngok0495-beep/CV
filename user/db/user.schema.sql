@@ -3,9 +3,9 @@ CREATE TABLE user_profiles (
     email VARCHAR(320) NOT NULL,
     phone VARCHAR(30),
     full_name VARCHAR(200) NOT NULL,
-    role VARCHAR(30) NOT NULL DEFAULT 'CUSTOMER',
+    role VARCHAR(30) NOT NULL DEFAULT 'USER',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT user_profiles_name_nonempty CHECK (length(trim(full_name)) > 0),
-    CONSTRAINT user_profiles_role_check CHECK (role IN ('CUSTOMER', 'ADMIN', 'OPERATOR'))
+    CONSTRAINT user_profiles_role_check CHECK (role IN ('ADMIN', 'USER', 'DRIVER', 'EMPLOYEE'))
 );
 CREATE UNIQUE INDEX user_profiles_email_unique ON user_profiles (lower(email));

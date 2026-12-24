@@ -1,8 +1,12 @@
 **/bin
 **/obj
 **/node_modules
+**/dist
+**/.angular
 .git
+.repo-git
 .env
+.env.demo
 .nuget
 **/.nuget
 scripts/.demo-credentials.json

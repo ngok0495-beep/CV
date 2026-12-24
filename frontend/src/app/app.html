@@ -1,0 +1,257 @@
+<header class="site-header">
+  <a class="brand" href="/" aria-label="BusBooking - Trang chủ">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 17H4a1 1 0 0 1-1-1V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v9a1 1 0 0 1-1 1h-1"/>
+        <circle cx="7.5" cy="17.5" r="2"/>
+        <circle cx="16.5" cy="17.5" r="2"/>
+        <path d="M9.5 17.5h5M3 11h18M7 3v8M12 3v8M17 3v8"/>
+      </svg>
+    </span>
+    <span>
+      <strong>BusBooking</strong>
+      <small>Về nhà thật gần</small>
+    </span>
+  </a>
+  <nav aria-label="Điều hướng chính">
+    @if (!token || role === 'USER') { <a href="#search-title">Tìm chuyến xe</a> }
+    <span>Đặt vé &amp; theo dõi hành trình</span>
+  </nav>
+  <div class="header-actions">
+    @if (token) {
+      <span class="role-pill">{{ role }}</span>
+      <button type="button" class="header-button" (click)="logout()">Đăng xuất</button>
+    } @else {
+      <button type="button" class="header-button" (click)="showLogin = true">Đăng nhập</button>
+    }
+  </div>
+</header>
+
+<main>
+  @if (!token || !role || role === 'USER') {
+    <app-booking-search [token]="token" (loginRequested)="showLogin = true" (bookingCreated)="refresh()"></app-booking-search>
+  }
+
+  @if (!token) {
+    @if (showLogin) {
+      <div class="auth-backdrop" (click)="showLogin = false">
+        <section class="card login" role="dialog" aria-modal="true" aria-labelledby="auth-title" (click)="$event.stopPropagation()">
+          <button type="button" class="close-login" (click)="showLogin = false" aria-label="Đóng đăng nhập">×</button>
+          <span class="eyebrow">{{ authMode === 'login' ? 'CHÀO MỪNG BẠN QUAY LẠI' : 'THÀNH VIÊN MỚI' }}</span>
+          <h1 id="auth-title">{{ authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</h1>
+          <p>{{ authMode === 'login' ? 'Đăng nhập để giữ chỗ nhanh và xem lại vé của bạn.' : 'Chỉ mất một phút để bắt đầu đặt vé cho mọi hành trình.' }}</p>
+          @if (authError) { <p class="auth-error" role="alert">{{ authError }}</p> }
+          @if (authNotice) { <p class="auth-notice" role="status">{{ authNotice }}</p> }
+          @if (authMode === 'login') {
+            <form (ngSubmit)="login()">
+              <label>Email<input type="email" name="email" [(ngModel)]="email" required autocomplete="username" placeholder="ban@example.com"></label>
+              <label>Mật khẩu<input type="password" name="password" [(ngModel)]="password" required autocomplete="current-password" placeholder="Nhập mật khẩu"></label>
+              <button type="submit" [disabled]="busy">{{ busy ? 'Đang đăng nhập...' : 'Đăng nhập' }}</button>
+            </form>
+            <p class="auth-switch">Chưa có tài khoản? <button type="button" (click)="authMode = 'register'; authError = ''; authNotice = ''">Đăng ký ngay</button></p>
+          } @else {
+            <form (ngSubmit)="register()">
+              <label>Họ và tên<input name="fullName" [(ngModel)]="fullName" maxlength="200" required autocomplete="name" placeholder="Nguyễn Văn A"></label>
+              <label>Email<input type="email" name="registerEmail" [(ngModel)]="email" required autocomplete="email" placeholder="ban@example.com"></label>
+              <label>Số điện thoại (tùy chọn)<input type="tel" name="phone" [(ngModel)]="phone" maxlength="30" autocomplete="tel" placeholder="0901 234 567"></label>
+              <label>Mật khẩu<input type="password" name="registerPassword" [(ngModel)]="password" required autocomplete="new-password" minlength="12" placeholder="Ít nhất 12 ký tự"></label>
+              <label>Nhập lại mật khẩu<input type="password" name="confirmPassword" [(ngModel)]="confirmPassword" required autocomplete="new-password" placeholder="Nhập lại mật khẩu"></label>
+              <small>Mật khẩu nên dài ít nhất 12 ký tự để bảo vệ tài khoản.</small>
+              <button type="submit" [disabled]="busy">{{ busy ? 'Đang tạo...' : 'Tạo tài khoản' }}</button>
+            </form>
+            <p class="auth-switch">Đã có tài khoản? <button type="button" (click)="authMode = 'login'; authError = ''">Đăng nhập</button></p>
+          }
+        </section>
+      </div>
+    }
+  } @else if (role === 'ADMIN') {
+    <div class="heading"><h1>Giám sát mô phỏng</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <section class="card"><label>Mã chuyến<input type="number" min="1" name="adminTripId" [(ngModel)]="adminTripId"></label>
+      <div class="actions"><button type="button" (click)="chooseAdminTrip()" [disabled]="!adminTripId">Xem chuyến</button>
+        <button type="button" (click)="adminTrackingAction('start')" [disabled]="busy || !adminTripId">Bắt đầu mô phỏng</button>
+        <button type="button" class="secondary" (click)="adminTrackingAction('stop')" [disabled]="busy || !adminTripId">Dừng mô phỏng</button></div>
+      @if (adminTripId) {
+        <section class="tracking"><h2>Vị trí mô phỏng · Simulation</h2>
+          <p class="hint">{{ trackingStatus }}. Vị trí không lấy từ điện thoại tài xế.</p>
+          @if (tracking && tracking.tripId === +adminTripId) {
+            <div class="track-line"><span class="track-marker" [style.left.%]="tracking.progressPercent">🚌</span></div>
+            <p>Tiến độ {{ tracking.progressPercent }}% · {{ tracking.status }}</p>
+            <p>Quãng đường mô phỏng: {{ tracking.distanceTraveledMeters / 1000 | number:'1.1-1' }} / {{ tracking.routeDistanceMeters / 1000 | number:'1.1-1' }} km · {{ tracking.routeSource === 'GOOGLE_ROUTES' ? 'Google Routes' : 'Tuyến demo cố định' }}</p>
+            <p>{{ tracking.latitude }}, {{ tracking.longitude }} · {{ tracking.simulatedAt | date:'medium' }}</p>
+            @if (tracking.stale) { <p class="stale">Vị trí đã cũ; đang chờ cập nhật.</p> }
+          }
+        </section>
+        <h2>Log theo role</h2><button type="button" (click)="loadAdminActions()">Làm mới log</button>
+        <ul>@for (entry of adminActions; track $index) {
+          <li>{{ entry.created_at | date:'medium' }} · {{ entry.actor_role }} #{{ entry.actor_id }} · {{ entry.action }}</li>
+        } @empty { <li>Chưa có log Tracking cho chuyến này.</li> }</ul>
+      }
+    </section>
+    <section class="card below"><h2>Báo cáo điều hành</h2>
+      <div class="dashboard-filters">
+        <label>Từ ngày<input type="date" name="adminFromDate" [(ngModel)]="adminFromDate"></label>
+        <label>Đến ngày<input type="date" name="adminToDate" [(ngModel)]="adminToDate"></label>
+        <label>Mã nhà xe (tùy chọn)<input inputmode="numeric" name="adminOperatorId" [(ngModel)]="adminOperatorId"></label>
+      </div>
+      <div class="actions below"><button type="button" (click)="loadAdminDashboard()" [disabled]="busy">Xem báo cáo</button>
+        <button type="button" class="secondary" (click)="rebuildReports()" [disabled]="busy">Dựng lại báo cáo</button></div>
+      @if (paymentDifference !== null) { <p>Chênh lệch với Payment: <strong>{{ paymentDifference | number:'1.0-2' }} VND</strong></p> }
+      <h3>Doanh thu</h3>
+      <div class="table-scroll"><table><thead><tr><th>Tiền tệ</th><th>Gộp</th><th>Hoàn tiền</th><th>Thực thu</th></tr></thead>
+        <tbody>@for (row of revenueRows; track row.currency) { <tr><td>{{ row.currency }}</td>
+          <td>{{ row.gross_amount | number:'1.0-2' }}</td><td>{{ row.refunded_amount | number:'1.0-2' }}</td>
+          <td>{{ row.net_amount | number:'1.0-2' }}</td></tr> }
+        @empty { <tr><td colspan="4">Chưa có thanh toán trong khoảng ngày này.</td></tr> }</tbody></table></div>
+      <h3>Chuyến xe</h3>
+      <div class="table-scroll"><table><thead><tr><th>Chuyến</th><th>Nhà xe</th><th>Đơn</th><th>Vé</th><th>Đã lên xe</th><th>Thực thu VND</th></tr></thead>
+        <tbody>@for (row of tripReportRows; track row.trip_id) { <tr><td>#{{ row.trip_id }}</td><td>#{{ row.operator_id }}</td>
+          <td>{{ row.confirmed_count }}/{{ row.booking_count }}</td><td>{{ row.issued_tickets }}</td>
+          <td>{{ row.checked_in_tickets }}</td><td>{{ row.net_revenue_vnd | number:'1.0-2' }}</td></tr> }
+        @empty { <tr><td colspan="6">Chưa có chuyến trong khoảng ngày này.</td></tr> }</tbody></table></div>
+    </section>
+    <section class="card below"><h2>Nhật ký tập trung</h2>
+      <div class="dashboard-filters">
+        <label>Actor ID<input inputmode="numeric" name="auditActorId" [(ngModel)]="auditActorId"></label>
+        <label>Target ID<input inputmode="numeric" name="auditTargetId" [(ngModel)]="auditTargetId"></label>
+        <label>Role<select name="auditRole" [(ngModel)]="auditRole"><option value="">Tất cả</option><option>ADMIN</option><option>USER</option><option>DRIVER</option><option>EMPLOYEE</option><option>ANONYMOUS</option><option>SYSTEM</option></select></label>
+        <label>Service<input name="auditSource" [(ngModel)]="auditSource" placeholder="booking"></label>
+        <label>Correlation ID<input name="auditCorrelation" [(ngModel)]="auditCorrelation" placeholder="UUID"></label>
+      </div>
+      <button type="button" class="below" (click)="loadAdminAudit()">Lọc nhật ký</button>
+      <div class="table-scroll below"><table><thead><tr><th>Thời gian</th><th>Role / actor</th><th>Service</th><th>Hành động</th><th>Đích</th><th>HTTP</th><th>Correlation</th></tr></thead>
+        <tbody>@for (row of auditRows; track row.id) { <tr><td>{{ row.occurred_at | date:'short' }}</td>
+          <td>{{ row.actor_role }} #{{ row.actor_id }}</td><td>{{ row.source }}</td>
+          <td>{{ row.action }} {{ row.resource }}</td><td>{{ row.target_id || '—' }}</td>
+          <td>{{ row.status_code }}</td><td><code>{{ row.correlation_id }}</code></td></tr> }
+        @empty { <tr><td colspan="7">Chưa có log phù hợp.</td></tr> }</tbody></table></div>
+      @if (auditCursor) { <button type="button" class="secondary below" (click)="loadAdminAudit(false)">Xem thêm</button> }
+    </section>
+  } @else if (role === 'USER') {
+    <div class="heading"><h1>Vé &amp; hành trình của bạn</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <section class="card"><p class="hint">Chọn một vé hợp lệ bên dưới để xem vị trí xe mô phỏng theo thời gian thực.</p>
+      @for (ticket of userTickets; track ticket.id) {
+        <button class="assignment" type="button" (click)="chooseUserTicket(ticket)" [class.active]="userTripId === +ticket.trip_id">
+          <strong>Chuyến #{{ ticket.trip_id }} · Ghế {{ ticket.seat_code }}</strong><small>Trạng thái vé: {{ ticket.status }}</small>
+        </button>
+      } @empty { <p class="hint">Bạn chưa có vé nào. Hãy tìm chuyến ở trên để đặt vé nhé.</p> }
+      @if (userTripId) {
+        <section class="tracking"><h2>Vị trí mô phỏng · Simulation</h2>
+          <p class="hint">{{ trackingStatus }}. Thời gian dự kiến chỉ mang tính minh họa demo.</p>
+          @if (tracking && tracking.tripId === userTripId) {
+            <div class="track-line"><span class="track-marker" [style.left.%]="tracking.progressPercent">🚌</span></div>
+            <p>Tiến độ {{ tracking.progressPercent }}% · Điểm {{ tracking.sequence }}</p>
+            <p>Quãng đường mô phỏng: {{ tracking.distanceTraveledMeters / 1000 | number:'1.1-1' }} / {{ tracking.routeDistanceMeters / 1000 | number:'1.1-1' }} km · {{ tracking.routeSource === 'GOOGLE_ROUTES' ? 'Google Routes' : 'Tuyến demo cố định' }}</p>
+            <p>{{ tracking.latitude }}, {{ tracking.longitude }} · {{ tracking.simulatedAt | date:'medium' }}</p>
+            @if (tracking.stale) { <p class="stale">Vị trí đã cũ; đang chờ cập nhật.</p> }
+          }
+        </section>
+      }
+    </section>
+  } @else if (role === 'EMPLOYEE') {
+    <div class="heading"><h1>Bảng điều khiển nhân viên</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <div class="layout"><section class="card"><h2>Ca trực</h2>
+      @for (shift of employeeShifts; track shift.id) {
+        <button class="assignment" type="button" (click)="chooseShift(shift)" [class.active]="selectedShiftId === +shift.id">
+          <strong>Ca #{{ shift.id }}</strong><span>{{ shift.starts_at | date:'short' }} – {{ shift.ends_at | date:'short' }}</span><small>{{ shift.status }}</small>
+        </button>
+      } @empty { <p>Chưa có ca trực.</p> }
+      <div class="actions"><button type="button" (click)="clock('clock-in')" [disabled]="busy || !selectedShiftId">Vào ca</button>
+        <button type="button" class="secondary" (click)="clock('clock-out')" [disabled]="busy || !selectedShiftId">Kết thúc ca</button></div>
+      <button type="button" class="below" (click)="loadShiftReport()" [disabled]="busy || !selectedShiftId">Xem báo cáo ca</button>
+      @if (shiftReport) { <pre class="report">{{ shiftReport | json }}</pre> }
+    </section>
+    <section class="card"><h2>Chuyến của nhà xe</h2>
+      @for (trip of employeeTrips; track trip.id) {
+        <button class="assignment" type="button" (click)="chooseEmployeeTrip(trip)" [class.active]="employeeTripId === +trip.id">
+          <strong>#{{ trip.id }} · {{ trip.origin_city }} → {{ trip.destination_city }}</strong>
+          <span>{{ trip.departure_time | date:'medium' }}</span><small>{{ trip.status }}</small>
+        </button>
+      } @empty { <p>Chưa có chuyến.</p> }
+      <div class="actions"><button type="button" (click)="boarding('open')" [disabled]="busy || !employeeTripId">Mở boarding</button>
+        <button type="button" class="secondary" (click)="boarding('close')" [disabled]="busy || !employeeTripId">Đóng boarding</button></div>
+      <h3>Bán vé tại quầy</h3><form (ngSubmit)="sell()">
+        <label>Mã khách hàng<input name="customerUserId" type="number" min="1" [(ngModel)]="customerUserId" required></label>
+        <label>Ghế<input name="seatCode" [(ngModel)]="seatCode" required></label>
+        <label>Tên hành khách<input name="passengerName" [(ngModel)]="passengerName" required></label>
+        <label>Điện thoại<input name="passengerPhone" [(ngModel)]="passengerPhone" required></label>
+        <button type="submit" [disabled]="busy || !employeeTripId">Giữ ghế và tạo thanh toán</button></form>
+      @if (checkoutUrl) { <p><a [href]="checkoutUrl" target="_blank" rel="noopener noreferrer">Mở trang thanh toán thử nghiệm</a></p> }
+      @if (employeeTripId) {
+        <section class="tracking"><h3>Vị trí mô phỏng · Simulation</h3>
+          <p class="hint">{{ trackingStatus }}. Vị trí và ETA chỉ là dữ liệu demo.</p>
+          @if (tracking && tracking.tripId === employeeTripId) {
+            <div class="track-line"><span class="track-marker" [style.left.%]="tracking.progressPercent">🚌</span></div>
+            <p>Tiến độ {{ tracking.progressPercent }}% · Điểm {{ tracking.sequence }} · {{ tracking.status || 'ACTIVE' }}</p>
+            <p>Quãng đường mô phỏng: {{ tracking.distanceTraveledMeters / 1000 | number:'1.1-1' }} / {{ tracking.routeDistanceMeters / 1000 | number:'1.1-1' }} km · {{ tracking.routeSource === 'GOOGLE_ROUTES' ? 'Google Routes' : 'Tuyến demo cố định' }}</p>
+            <p>{{ tracking.latitude }}, {{ tracking.longitude }} · {{ tracking.simulatedAt | date:'medium' }}</p>
+            @if (tracking.stale) { <p class="stale">Vị trí đã cũ; đang chờ cập nhật.</p> }
+          }
+        </section>
+      }
+      <h3>Quét mã vé</h3><form (ngSubmit)="checkIn()">
+        <label>Nội dung QR<input name="qrPayload" [(ngModel)]="qrPayload" required autocomplete="off"></label>
+        <button type="submit" [disabled]="busy || !employeeTripId">Check-in</button></form>
+    </section></div>
+    <section class="card below"><h2>Đơn bán tại quầy</h2>
+      <ul>@for (booking of counterBookings; track booking.id) {
+        <li>Đơn #{{ booking.id }} · Chuyến #{{ booking.trip_id }} · {{ booking.status }} · {{ booking.total_amount }} VND</li>
+      } @empty { <li>Chưa có đơn.</li> }</ul>
+      <h3>Yêu cầu hủy để xem xét</h3><form (ngSubmit)="requestCancellation()" class="inline-form">
+        <label>Mã đơn<input name="cancelBookingId" type="number" min="1" [(ngModel)]="cancelBookingId" required></label>
+        <label>Lý do<input name="cancelReason" [(ngModel)]="cancelReason" required></label>
+        <button type="submit" [disabled]="busy">Gửi yêu cầu</button></form>
+    </section>
+  } @else {
+    <div class="heading"><h1>Lịch chạy xe của tài xế</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <div class="layout"><section class="card"><h2>Chuyến được phân công</h2>
+      @for (item of assignments; track item.id) {
+        <button class="assignment" type="button" (click)="select(item)" [class.active]="selected?.id === item.id">
+          <strong>Chuyến #{{ item.trip_id }}</strong><span>{{ item.starts_at | date:'short' }}</span><small>{{ item.status }}</small>
+        </button>
+      } @empty { <p>Chưa có chuyến được phân công.</p> }
+    </section>
+    @if (selected && details) {
+      <section class="card details"><h2>Chuyến #{{ selected.trip_id }}</h2>
+        <p>{{ details.trip['origin_city'] }} → {{ details.trip['destination_city'] }}</p>
+        <p>Xe: {{ details.trip['bus_plate'] }} · Trạng thái: <strong>{{ details.trip['status'] }}</strong></p>
+        <p>Khởi hành dự kiến: {{ details.trip['departure_time'] | date:'medium' }}</p>
+        @if (selected.status === 'ASSIGNED') {
+          <div class="actions"><button (click)="assignmentAction('accept')" [disabled]="busy">Nhận chuyến</button>
+            <button class="secondary" (click)="assignmentAction('decline')" [disabled]="busy">Từ chối</button></div>
+        }
+        @if (selected.status === 'ACCEPTED') {
+          <h3>Danh sách hành khách</h3><p class="hint">Chỉ hiển thị ghế, tên và trạng thái vé.</p>
+          <ul>@for (passenger of manifest; track passenger.seat_code) {
+            <li><strong>{{ passenger.seat_code }}</strong> {{ passenger.passenger_name || 'Chưa có tên' }} · {{ passenger.status }}</li>
+          } @empty { <li>Chưa có vé.</li> }</ul>
+          <div class="actions">
+            @if (details.trip['status'] === 'BOARDING') { <button (click)="tripAction('depart')" [disabled]="busy">Khởi hành</button> }
+            @if (details.trip['status'] === 'DEPARTED') { <button (click)="tripAction('complete')" [disabled]="busy">Hoàn thành</button> }
+          </div>
+          <section class="tracking"><h3>Vị trí mô phỏng · Simulation</h3>
+            <p class="hint">{{ trackingStatus }}. Vị trí và ETA chỉ là dữ liệu demo.</p>
+            @if (tracking && tracking.tripId === +selected.trip_id && tracking.status === 'ACTIVE') {
+              <button type="button" (click)="trackingAction('pause')" [disabled]="busy">Tạm dừng hành trình</button>
+            }
+            @if (tracking && tracking.tripId === +selected.trip_id && tracking.status === 'PAUSED') {
+              <button type="button" (click)="trackingAction('resume')" [disabled]="busy">Tiếp tục hành trình</button>
+            }
+            @if (tracking && tracking.tripId === +selected.trip_id) {
+              <div class="track-line"><span class="track-marker" [style.left.%]="tracking.progressPercent">🚌</span></div>
+              <p>Tiến độ {{ tracking.progressPercent }}% · Điểm {{ tracking.sequence }} · {{ tracking.status || 'ACTIVE' }}</p>
+              <p>Quãng đường mô phỏng: {{ tracking.distanceTraveledMeters / 1000 | number:'1.1-1' }} / {{ tracking.routeDistanceMeters / 1000 | number:'1.1-1' }} km · {{ tracking.routeSource === 'GOOGLE_ROUTES' ? 'Google Routes' : 'Tuyến demo cố định' }}</p>
+              <p>{{ tracking.latitude }}, {{ tracking.longitude }} · {{ tracking.simulatedAt | date:'medium' }}</p>
+              @if (tracking.stale) { <p class="stale">Vị trí đã cũ; đang chờ cập nhật.</p> }
+            }
+          </section>
+          <h3>Báo sự cố</h3><form (ngSubmit)="reportIncident()">
+            <label>Loại sự cố<input name="kind" [(ngModel)]="incidentKind" maxlength="30" required></label>
+            <label>Mô tả<textarea name="description" [(ngModel)]="incidentDescription" maxlength="1000" required></textarea></label>
+            <button type="submit" [disabled]="busy">Gửi báo cáo</button></form>
+        }
+      </section>
+    }
+    </div>
+  }
+  @if (message) { <p class="message" role="status">{{ message }}</p> }
+</main>

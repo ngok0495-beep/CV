@@ -1,5 +1,6 @@
 const tokenKey = 'busbooking.accessToken';
-const token = sessionStorage.getItem(tokenKey);
+const refreshKey = 'busbooking.refreshToken';
+let token = sessionStorage.getItem(tokenKey);
 const app = document.getElementById('app');
 const loading = document.getElementById('loading');
 
@@ -7,11 +8,34 @@ function goToLogin() {
   window.location.replace('/');
 }
 
+function clearSession() {
+  sessionStorage.removeItem(tokenKey);
+  sessionStorage.removeItem(refreshKey);
+  token = null;
+}
+
+async function authorizedFetch(url) {
+  let response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+  if (response.status !== 401) return response;
+  const refresh = sessionStorage.getItem(refreshKey);
+  const renewed = await fetch('/auth/refresh', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
+    credentials: 'same-origin', cache: 'no-store'
+  });
+  if (!renewed.ok) return response;
+  const session = await renewed.json();
+  token = session.token;
+  sessionStorage.setItem(tokenKey, token);
+  if (session.refresh_token) sessionStorage.setItem(refreshKey, session.refresh_token);
+  return fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+}
+
 async function verifySession() {
-  if (!token) { goToLogin(); return; }
+  if (!token && !sessionStorage.getItem(refreshKey)) { goToLogin(); return; }
   try {
-    const response = await fetch('/auth/me', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-    if (response.status === 401) { sessionStorage.removeItem(tokenKey); goToLogin(); return; }
+    const response = await authorizedFetch('/auth/me');
+    if (response.status === 401) { clearSession(); goToLogin(); return; }
     if (!response.ok) throw new Error('Không thể kiểm tra phiên đăng nhập.');
     const account = await response.json();
     document.getElementById('user-greeting').textContent = account.email || '';
@@ -23,8 +47,21 @@ async function verifySession() {
   }
 }
 
-document.getElementById('logout-button').addEventListener('click', () => {
-  sessionStorage.removeItem(tokenKey);
+document.getElementById('logout-button').addEventListener('click', async () => {
+  const refresh = sessionStorage.getItem(refreshKey);
+  try {
+    const response = await fetch('/auth/logout', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
+      credentials: 'same-origin', cache: 'no-store'
+    });
+    if (!response.ok) throw new Error('Logout failed');
+  } catch {
+    loading.textContent = 'Chưa thể thu hồi phiên trên máy chủ. Vui lòng thử lại.';
+    loading.hidden = false;
+    return;
+  }
+  clearSession();
   goToLogin();
 });
 
@@ -76,8 +113,8 @@ document.querySelectorAll('.route-card').forEach(card => card.addEventListener('
 
 async function loadLocations() {
   try {
-    const response = await fetch('/api/locations', { headers: { Authorization: `Bearer ${token}` } });
-    if (response.status === 401) { sessionStorage.removeItem(tokenKey); goToLogin(); return; }
+    const response = await authorizedFetch('/api/locations');
+    if (response.status === 401) { clearSession(); goToLogin(); return; }
     if (!response.ok) return;
     const locations = await response.json();
     document.getElementById('stations').replaceChildren(...locations.map(city => {
@@ -135,8 +172,8 @@ document.getElementById('search-form').addEventListener('submit', async event =>
   const query = new URLSearchParams({ from, to, date: departure.value, passengers: document.getElementById('passenger-count').value });
   if (roundTrip) query.set('returnDate', returnDate.value);
   try {
-    const response = await fetch(`/api/trips/search?${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-    if (response.status === 401) { sessionStorage.removeItem(tokenKey); goToLogin(); return; }
+    const response = await authorizedFetch(`/api/trips/search?${query}`);
+    if (response.status === 401) { clearSession(); goToLogin(); return; }
     if (!response.ok) throw new Error('Search failed');
     const data = await response.json();
     message.hidden = true;

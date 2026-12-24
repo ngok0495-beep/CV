@@ -1,0 +1,280 @@
+<section class="hero" aria-labelledby="search-title">
+  <div class="hero-copy">
+    <span class="eyebrow">ĐẶT VÉ XE KHÁCH TRỰC TUYẾN</span>
+    <h1 id="search-title">Về quê hay đi chơi, đặt vé thật nhẹ nhàng.</h1>
+    <p>Chọn tuyến quen thuộc, xem giờ chạy rõ ràng và tự tay chọn chỗ ngồi ưng ý chỉ trong vài chạm.</p>
+    <div class="hero-points">
+      <span>✓ Tìm chuyến nhanh</span>
+      <span>✓ Chọn ghế trực quan</span>
+      <span>✓ Giá vé minh bạch</span>
+    </div>
+  </div>
+  <div class="hero-art" aria-hidden="true">
+    <svg viewBox="0 0 340 210" fill="none" xmlns="http://www.w3.org/2000/svg" class="hero-svg">
+      <!-- Warm Sun & Halo -->
+      <circle cx="265" cy="56" r="46" fill="#FFE8C2" fill-opacity="0.22"/>
+      <circle cx="265" cy="56" r="30" fill="#FFE0A3" fill-opacity="0.4"/>
+      <circle cx="265" cy="56" r="18" fill="#FFF3D6"/>
+      <!-- Soft Clouds -->
+      <rect x="44" y="34" width="64" height="18" rx="9" fill="#FFFFFF" fill-opacity="0.22"/>
+      <rect x="64" y="26" width="36" height="16" rx="8" fill="#FFFFFF" fill-opacity="0.22"/>
+      <rect x="155" y="20" width="52" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.18"/>
+      <!-- Rolling Hills -->
+      <path d="M0 166C52 126 118 128 175 155C232 182 288 132 340 148V210H0V166Z" fill="#7C260B" fill-opacity="0.28"/>
+      <path d="M0 182C76 154 148 168 220 176C275 182 312 162 340 168V210H0V182Z" fill="#5A1A06" fill-opacity="0.35"/>
+      <!-- Scenic Road -->
+      <path d="M18 205C96 170 218 164 335 192" stroke="#FFF4E6" stroke-width="10" stroke-linecap="round" stroke-opacity="0.85"/>
+      <path d="M40 200C115 168 220 166 320 189" stroke="#E05A2B" stroke-width="2" stroke-dasharray="10 10" stroke-linecap="round"/>
+      <!-- Friendly Coach Bus -->
+      <g transform="translate(86, 84) rotate(-5)">
+        <!-- Shadow -->
+        <ellipse cx="82" cy="84" rx="74" ry="8" fill="#3D1204" fill-opacity="0.3"/>
+        <!-- Body -->
+        <rect x="8" y="14" width="148" height="62" rx="16" fill="#FFFDF9"/>
+        <path d="M8 58H156V62C156 69.732 149.732 76 142 76H22C14.268 76 8 69.732 8 62V58Z" fill="#F27441"/>
+        <!-- Windows -->
+        <rect x="20" y="24" width="26" height="24" rx="5" fill="#2D4B5A"/>
+        <rect x="52" y="24" width="26" height="24" rx="5" fill="#2D4B5A"/>
+        <rect x="84" y="24" width="26" height="24" rx="5" fill="#2D4B5A"/>
+        <path d="M116 24H138C143.523 24 148 28.477 148 34V48H116V24Z" fill="#1D6B5E"/>
+        <!-- Window Shine -->
+        <path d="M25 28L33 28L26 44L22 44Z" fill="#FFFFFF" fill-opacity="0.22"/>
+        <path d="M122 28L132 28L124 44L119 44Z" fill="#FFFFFF" fill-opacity="0.28"/>
+        <!-- Headlight & Roof Detail -->
+        <rect x="148" y="56" width="8" height="8" rx="3" fill="#FFD166"/>
+        <rect x="44" y="10" width="46" height="4" rx="2" fill="#FFE6D5"/>
+        <!-- Wheels -->
+        <circle cx="42" cy="76" r="13" fill="#2D241E"/>
+        <circle cx="42" cy="76" r="6" fill="#EAE0D5"/>
+        <circle cx="122" cy="76" r="13" fill="#2D241E"/>
+        <circle cx="122" cy="76" r="6" fill="#EAE0D5"/>
+      </g>
+    </svg>
+  </div>
+</section>
+
+@if (returnBookingId) {
+  <section class="payment-result" aria-live="polite">
+    <span class="eyebrow">KẾT QUẢ ĐẶT GHẾ</span>
+    <h2>Đơn #{{ returnBookingId }}</h2>
+    @if (returnedBooking?.status === 'CONFIRMED') {
+      <p>Thanh toán thành công. Ghế đã được xác nhận và vé đang được phát hành.</p>
+      <p>Ghế: @for (seat of returnedBooking?.seats ?? []; track seat.seat_code) { <strong>{{ seat.seat_code }} </strong> }</p>
+      <p>Tổng tiền: <strong>{{ returnedBooking?.total_amount | number:'1.0-0' }} ₫</strong></p>
+    } @else if (checkingReturn) {
+      <p>Đang kiểm tra thanh toán và xác nhận ghế...</p>
+    } @else if (returnedBooking?.status === 'AWAITING_PAYMENT') {
+      @if (returnPaymentSucceeded) {
+        <p>Thanh toán đã được ghi nhận. Hệ thống đang chốt ghế; hãy kiểm tra lại sau ít phút.</p>
+      } @else {
+        <p>Ghế đang được giữ. Đơn chưa được xác nhận thanh toán.</p>
+        <button type="button" (click)="retryCheckout()">Tiếp tục thanh toán</button>
+      }
+      <button type="button" class="text-button" (click)="checkReturnedBooking()">Kiểm tra lại</button>
+    } @else if (returnedBooking?.status === 'EXPIRED' || returnedBooking?.status === 'CANCELLED') {
+      <p>Đơn đã hết hạn hoặc bị hủy. Ghế được trả lại để đặt chuyến khác.</p>
+    } @else if (returnedBooking?.status === 'REFUND_PENDING' || returnedBooking?.status === 'REFUNDED') {
+      <p>Thanh toán tới sau khi ghế hết hạn. Hệ thống đang xử lý hoàn tiền thử nghiệm.</p>
+    } @else if (returnBookingId && !token) {
+      <p>Đăng nhập để xem trạng thái đơn đã đặt.</p>
+      <button type="button" (click)="loginRequested.emit()">Đăng nhập</button>
+    }
+    @if (returnError) { <p role="alert">{{ returnError }}</p> }
+  </section>
+}
+
+<section class="search-panel" aria-label="Tìm chuyến xe">
+  <div class="panel-title">
+    <div>
+      <span class="eyebrow">LÊN KẾ HOẠCH CHUYẾN ĐI</span>
+      <h2>Bạn muốn đi đâu?</h2>
+    </div>
+    <span class="one-way">Vé một chiều</span>
+  </div>
+  <form class="search-form" (ngSubmit)="search()">
+    <label class="place-field">
+      <span>Điểm đi</span>
+      <select name="from" [(ngModel)]="from" required>
+        <option value="" disabled>Chọn điểm đi</option>
+        @for (city of cities; track city) { <option [value]="city">{{ city }}</option> }
+      </select>
+    </label>
+    <button class="swap" type="button" (click)="swapCities()" aria-label="Đổi điểm đi và điểm đến" title="Đổi chiều đi">⇄</button>
+    <label class="place-field">
+      <span>Điểm đến</span>
+      <select name="to" [(ngModel)]="to" required>
+        <option value="" disabled>Chọn điểm đến</option>
+        @for (city of cities; track city) { <option [value]="city">{{ city }}</option> }
+      </select>
+    </label>
+    <label>
+      <span>Ngày đi</span>
+      <input type="date" name="travelDate" [(ngModel)]="travelDate" [min]="minDate" required>
+    </label>
+    <label>
+      <span>Số khách</span>
+      <select name="passengers" [(ngModel)]="passengers">
+        <option [ngValue]="1">1 người</option>
+        <option [ngValue]="2">2 người</option>
+        <option [ngValue]="3">3 người</option>
+        <option [ngValue]="4">4 người</option>
+      </select>
+    </label>
+    <button class="search-button" type="submit" [disabled]="busy">{{ busy ? 'Đang tìm...' : 'Tìm chuyến' }}</button>
+  </form>
+</section>
+
+@if (!searched && displayRoutes.length) {
+  <section class="featured" aria-label="Tuyến đang có chuyến">
+    <div class="section-head">
+      <span class="eyebrow">TUYẾN QUEN THUỘC</span>
+      <h2>Tuyến đường đang mở bán</h2>
+      <p>Chạm vào một tuyến bên dưới để xem ngay giờ khởi hành và ghế trống.</p>
+    </div>
+    <div class="featured-grid">
+      @for (route of displayRoutes; track route.origin_city + route.destination_city) {
+        <button type="button" class="featured-card" (click)="chooseRoute(route)">
+          <span class="route-title">{{ route.origin_city }} → {{ route.destination_city }}</span>
+          <small>Chuyến gần nhất {{ route.next_departure | date:'dd/MM' }} · {{ route.trip_count }} chuyến</small>
+          <strong>Xem giờ chạy →</strong>
+        </button>
+      }
+    </div>
+  </section>
+} @else if (!searched) {
+  <section class="featured" aria-label="Cách đặt vé">
+    <div class="section-head">
+      <span class="eyebrow">ĐƠN GIẢN &amp; NHANH CHÓNG</span>
+      <h2>Ba bước cho một chuyến đi êm ái</h2>
+      <p>Mọi thao tác tìm giờ chạy, chọn ghế và nhận vé đều gói gọn ngay trên một trang.</p>
+    </div>
+    <div class="featured-grid guide-grid">
+      <div class="featured-card">
+        <span class="step-badge">01</span>
+        <strong>Tìm chuyến phù hợp</strong>
+        <small>Chọn điểm đi, điểm đến và ngày khởi hành bạn mong muốn.</small>
+      </div>
+      <div class="featured-card">
+        <span class="step-badge">02</span>
+        <strong>Chọn chỗ ngồi ưng ý</strong>
+        <small>Xem sơ đồ ghế trực quan, giá vé rõ ràng trước khi giữ chỗ.</small>
+      </div>
+      <div class="featured-card">
+        <span class="step-badge">03</span>
+        <strong>Nhận vé &amp; theo dõi xe</strong>
+        <small>Hoàn tất giữ vé, thanh toán thử nghiệm và xem hành trình trực tiếp.</small>
+      </div>
+    </div>
+  </section>
+}
+
+@if (error) { <p class="booking-alert error" role="alert">{{ error }}</p> }
+@if (notice) { <p class="booking-alert success" role="status">{{ notice }}</p> }
+
+@if (searched) {
+  <section class="results" aria-labelledby="results-title">
+    <div class="results-heading">
+      <div>
+        <span class="eyebrow">CHUYẾN XE PHÙ HỢP</span>
+        <h2 id="results-title">{{ from }} → {{ to }}</h2>
+        <p>Ngày {{ travelDate | date:'dd/MM/yyyy' }} · {{ passengers }} hành khách</p>
+      </div>
+      <strong>{{ trips.length }} chuyến</strong>
+    </div>
+    @for (trip of trips; track trip.id) {
+      <article class="trip-card" [class.chosen]="selectedTrip?.id === trip.id">
+        <div class="trip-time">
+          <strong>{{ trip.departure_time | date:'HH:mm' }}</strong>
+          <span>{{ trip.departure_time | date:'dd/MM' }}</span>
+        </div>
+        <div class="trip-route">
+          <div class="route-line" aria-hidden="true"><i></i><span></span><i></i></div>
+          <div>
+            <strong>{{ trip.origin_city }}</strong>
+            <small>Xe khách chạy thẳng</small>
+            <strong>{{ trip.destination_city }}</strong>
+          </div>
+        </div>
+        <div class="trip-arrival">
+          <span>Dự kiến đến</span>
+          <strong>{{ trip.arrival_time | date:'HH:mm' }}</strong>
+          <small>{{ trip.arrival_time | date:'dd/MM' }}</small>
+        </div>
+        <div class="trip-price">
+          <small class="seat-badge">Còn {{ trip.available_seats }} ghế</small>
+          <div class="price-row">
+            <strong>{{ trip.base_price | number:'1.0-0' }} ₫</strong>
+            <span>/ khách</span>
+          </div>
+          <button type="button" (click)="chooseTrip(trip)" [disabled]="busy">Chọn chuyến</button>
+        </div>
+      </article>
+    } @empty {
+      <div class="empty-results">
+        <span aria-hidden="true">🚌</span>
+        <h3>Chưa có chuyến nào vào ngày này</h3>
+        <p>Bạn thử đổi sang ngày khác hoặc chọn điểm đến lân cận xem sao nhé.</p>
+      </div>
+    }
+  </section>
+}
+
+@if (selectedTrip) {
+  <section #seatPanel class="seat-panel" aria-labelledby="seat-title">
+    <div class="seat-heading">
+      <div>
+        <span class="eyebrow">CHỌN CHỖ NGỒI</span>
+        <h2 id="seat-title">Sơ đồ ghế · Chuyến #{{ selectedTrip.id }}</h2>
+        <p>{{ selectedTrip.origin_city }} → {{ selectedTrip.destination_city }} · Khởi hành {{ selectedTrip.departure_time | date:'short' }}</p>
+      </div>
+      <button type="button" class="text-button" (click)="selectedTrip = null">Đóng</button>
+    </div>
+    @if (seats.length) {
+      <div class="seat-content">
+        <div class="cabin-column">
+          <div class="seat-legend">
+            <span><i class="available"></i> Ghế trống</span>
+            <span><i class="selected"></i> Đang chọn</span>
+            <span><i class="occupied"></i> Đã có khách</span>
+          </div>
+          <div class="seat-map" role="group" aria-label="Sơ đồ ghế">
+            <div class="driver-icon" aria-hidden="true">
+              <span>Khoang lái</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="9"/>
+                <circle cx="12" cy="12" r="2.5"/>
+                <path d="M12 14.5V21M3.5 10l6 2M20.5 10l-6 2"/>
+              </svg>
+            </div>
+            @for (seat of seats; track seat.seat_code) {
+              <button type="button" class="seat" [class.selected]="selectedSeats.includes(seat.seat_code)" [disabled]="seat.status !== 'AVAILABLE' || busy || !!checkoutUrl" (click)="toggleSeat(seat)" [attr.aria-pressed]="selectedSeats.includes(seat.seat_code)">{{ seat.seat_code }}</button>
+            }
+          </div>
+        </div>
+        <div class="booking-summary">
+          <h3>Thông tin hành khách</h3>
+          <p>Đã chọn <strong>{{ selectedSeats.length }}/{{ passengers }}</strong> ghế</p>
+          @for (item of passengerDetails; track item.seat_code) {
+            <div class="passenger-form">
+              <strong>Ghế {{ item.seat_code }}</strong>
+              <label>Họ tên hành khách<input [name]="'name-' + item.seat_code" [(ngModel)]="item.passenger_name" maxlength="200" placeholder="Ví dụ: Nguyễn Văn An" required [disabled]="!!checkoutUrl"></label>
+              <label>Số điện thoại<input [name]="'phone-' + item.seat_code" [(ngModel)]="item.passenger_phone" maxlength="30" inputmode="tel" placeholder="Số điện thoại liên hệ" required [disabled]="!!checkoutUrl"></label>
+            </div>
+          }
+          <div class="total"><span>Tổng tạm tính</span><strong>{{ total | number:'1.0-0' }} ₫</strong></div>
+          @if (!token) {
+            <p class="signin-note">Đăng nhập để đặt ghế và tiếp tục thanh toán.</p>
+            <button type="button" (click)="loginRequested.emit()">Đăng nhập để đặt vé</button>
+          } @else if (checkoutUrl) {
+            <a class="checkout-button" [href]="checkoutUrl">Tiếp tục thanh toán →</a>
+          } @else {
+            <button type="button" (click)="book()" [disabled]="busy || !readyToBook">{{ busy ? 'Đang đặt ghế...' : 'Đặt ghế' }}</button>
+          }
+          @if (bookingId) { <small class="order-id">Mã đơn #{{ bookingId }}</small> }
+          <small>Đây là môi trường demo, thanh toán không sử dụng tiền thật.</small>
+        </div>
+      </div>
+    } @else if (busy) { <p class="hint">Đang tải sơ đồ ghế...</p> }
+    @else { <p class="hint">Chưa có ghế để chọn cho chuyến này.</p> }
+  </section>
+}

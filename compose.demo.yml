@@ -1,0 +1,432 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+      FLEET_DB_PASSWORD: ${FLEET_DB_PASSWORD:?Set FLEET_DB_PASSWORD}
+      DRIVER_DB_PASSWORD: ${DRIVER_DB_PASSWORD:?Set DRIVER_DB_PASSWORD}
+      EMPLOYEE_DB_PASSWORD: ${EMPLOYEE_DB_PASSWORD:?Set EMPLOYEE_DB_PASSWORD}
+      DISPATCH_DB_PASSWORD: ${DISPATCH_DB_PASSWORD:?Set DISPATCH_DB_PASSWORD}
+      TRIP_DB_PASSWORD: ${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD}
+      BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
+      TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
+      TRACKING_DB_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD}
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD}
+    volumes:
+      - demo_postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/001-databases.sh:ro
+      - ./user/db/user.schema.sql:/schemas/user.schema.sql:ro
+      - ./tracking/db/tracking.schema.sql:/schemas/tracking.schema.sql:ro
+      - ./reporting/db/reporting.schema.sql:/schemas/reporting.schema.sql:ro
+      - ./audit/db/audit.schema.sql:/schemas/audit.schema.sql:ro
+      - ./catalog/db/catalog.schema.sql:/schemas/catalog.schema.sql:ro
+      - ./fleet/db/fleet.schema.sql:/schemas/fleet.schema.sql:ro
+      - ./driver/db/driver.schema.sql:/schemas/driver.schema.sql:ro
+      - ./employee/db/employee.schema.sql:/schemas/employee.schema.sql:ro
+      - ./dispatch/db/dispatch.schema.sql:/schemas/dispatch.schema.sql:ro
+      - ./trip/db/trip.schema.sql:/schemas/trip.schema.sql:ro
+      - ./booking/db/booking.schema.sql:/schemas/booking.schema.sql:ro
+      - ./payment/db/payment.schema.sql:/schemas/payment.schema.sql:ro
+      - ./notification/db/notification.schema.sql:/schemas/notification.schema.sql:ro
+      - ./ticket/db/ticket.schema.sql:/schemas/ticket.schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bootstrap -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks: [backend]
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    volumes: [demo_rabbitmq_data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+
+  mailpit:
+    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    networks: [backend]
+
+  auth-api:
+    build: {context: ., dockerfile: auth/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=auth_db;Username=auth_service;Password=${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      USER_SERVICE_URL: http://user-api:3000
+      CATALOG_SERVICE_URL: http://catalog-api:3000
+      TRIP_SERVICE_URL: http://trip-api:3000
+      OUTBOX_TARGETS: http://user-api:3000/internal/events,http://driver-api:3000/internal/events,http://employee-api:3000/internal/events
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: demo@busbooking.local
+    depends_on:
+      postgres: {condition: service_healthy}
+      user-api: {condition: service_started}
+      mailpit: {condition: service_started}
+    networks: [backend]
+
+  user-api:
+    build: {context: ., dockerfile: user/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=user_db;Username=user_service;Password=${USER_DB_PASSWORD:?Set USER_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      OUTBOX_TARGETS: http://booking-api:3000/internal/events
+      AUTH_SERVICE_URL: http://auth-api:3000
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  catalog-api:
+    build: {context: ., dockerfile: catalog/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=catalog_db;Username=catalog_service;Password=${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      OUTBOX_TARGETS: http://trip-api:3000/internal/events
+      GRPC_PORT: 50051
+      AUTH_SERVICE_URL: http://auth-api:3000
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  trip-api:
+    build: {context: ., dockerfile: trip/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=trip_db;Username=trip_service;Password=${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://dispatch-api:3000/internal/events
+      OUTBOX_BROKER_TYPES: trip.departed,trip.completed
+      OUTBOX_DUAL_TYPES: trip.departed,trip.completed
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      CATALOG_GRPC_URL: http://catalog-api:50051
+      FLEET_GRPC_URL: http://fleet-api:50054
+      DISPATCH_GRPC_URL: http://dispatch-api:50056
+      DRIVER_SERVICE_URL: http://driver-api:3000
+      EMPLOYEE_SERVICE_URL: http://employee-api:3000
+      AUTH_SERVICE_URL: http://auth-api:3000
+      LEGACY_TRIP_WRITES: "false"
+      GRPC_PORT: 50052
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  fleet-api:
+    build: {context: ., dockerfile: fleet/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=fleet_db;Username=fleet_service;Password=${FLEET_DB_PASSWORD:?Set FLEET_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      CATALOG_GRPC_URL: http://catalog-api:50051
+      CATALOG_SERVICE_URL: http://catalog-api:3000
+      GRPC_PORT: 50054
+    depends_on:
+      postgres: {condition: service_healthy}
+      catalog-api: {condition: service_started}
+    networks: [backend]
+
+  driver-api:
+    build: {context: ., dockerfile: driver/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=driver_db;Username=driver_service;Password=${DRIVER_DB_PASSWORD:?Set DRIVER_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      CATALOG_GRPC_URL: http://catalog-api:50051
+      GRPC_PORT: 50055
+    depends_on:
+      postgres: {condition: service_healthy}
+      catalog-api: {condition: service_started}
+    networks: [backend]
+
+  employee-api:
+    build: {context: ., dockerfile: employee/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=employee_db;Username=employee_service;Password=${EMPLOYEE_DB_PASSWORD:?Set EMPLOYEE_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      OUTBOX_BROKER_TYPES: shift.clocked_in,shift.clocked_out
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      CATALOG_SERVICE_URL: http://catalog-api:3000
+      BOOKING_SERVICE_URL: http://booking-api:3000
+      TICKET_SERVICE_URL: http://ticket-api:3000
+    depends_on:
+      postgres: {condition: service_healthy}
+      catalog-api: {condition: service_started}
+    networks: [backend]
+
+  dispatch-api:
+    build: {context: ., dockerfile: dispatch/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=dispatch_db;Username=dispatch_service;Password=${DISPATCH_DB_PASSWORD:?Set DISPATCH_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      TRIP_GRPC_URL: http://trip-api:50052
+      FLEET_GRPC_URL: http://fleet-api:50054
+      DRIVER_GRPC_URL: http://driver-api:50055
+      DRIVER_SERVICE_URL: http://driver-api:3000
+      GRPC_PORT: 50056
+      EMPLOYEE_SERVICE_URL: http://employee-api:3000
+      OUTBOX_TARGETS: http://trip-api:3000/internal/events
+    depends_on:
+      postgres: {condition: service_healthy}
+      trip-api: {condition: service_started}
+      fleet-api: {condition: service_started}
+      driver-api: {condition: service_started}
+    networks: [backend]
+
+  booking-api:
+    build: {context: ., dockerfile: booking/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      OUTBOX_TARGETS: http://payment-api:3000/internal/events,http://ticket-api:3000/internal/events
+      OUTBOX_BROKER_TYPES: booking.confirmed,bookings.upserted
+      OUTBOX_DUAL_TYPES: bookings.upserted
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      TRIP_GRPC_URL: http://trip-api:50052
+      PAYMENT_SERVICE_URL: http://payment-api:3000
+      EMPLOYEE_SERVICE_URL: http://employee-api:3000
+      USER_SERVICE_URL: http://user-api:3000
+      TICKET_SERVICE_URL: http://ticket-api:3000
+      GRPC_PORT: 50053
+      LEGACY_BOOKING_WRITES: "false"
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  payment-api:
+    build: {context: ., dockerfile: payment/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=payment_db;Username=payment_service;Password=${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      MOCK_PAYMENT_SECRET: ${MOCK_PAYMENT_SECRET:?Set MOCK_PAYMENT_SECRET}
+      STRIPE_TEST_SECRET_KEY: ${STRIPE_TEST_SECRET_KEY:-}
+      STRIPE_TEST_WEBHOOK_SECRET: ${STRIPE_TEST_WEBHOOK_SECRET:-}
+      STRIPE_RETURN_BASE_URL: ${STRIPE_RETURN_BASE_URL:-}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      BOOKING_GRPC_URL: http://booking-api:50053
+      OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://notification-api:3000/internal/events
+      OUTBOX_BROKER_TYPES: payment.succeeded,payment.failed,payment.refunded
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  notification-api:
+    build: {context: ., dockerfile: notification/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=notification_db;Username=notification_service;Password=${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      USER_SERVICE_URL: http://user-api:3000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: demo@busbooking.local
+    depends_on:
+      postgres: {condition: service_healthy}
+      mailpit: {condition: service_started}
+    networks: [backend]
+
+  ticket-api:
+    build: {context: ., dockerfile: ticket/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=ticket_db;Username=ticket_service;Password=${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      TICKET_QR_SECRET: ${TICKET_QR_SECRET:?Set TICKET_QR_SECRET}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      BOOKING_GRPC_URL: http://booking-api:50053
+      TRIP_GRPC_URL: http://trip-api:50052
+      DISPATCH_GRPC_URL: http://dispatch-api:50056
+      DRIVER_SERVICE_URL: http://driver-api:3000
+      OUTBOX_TARGETS: http://notification-api:3000/internal/events,http://trip-api:3000/internal/events
+      EMPLOYEE_SERVICE_URL: http://employee-api:3000
+      OUTBOX_BROKER_TYPES: ticket.issued,ticket.checked_in
+      OUTBOX_DUAL_TYPES: ticket.checked_in
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  tracking-api:
+    build: {context: ., dockerfile: tracking/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=tracking_db;Username=tracking_service;Password=${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      TRIP_GRPC_URL: http://trip-api:50052
+      DISPATCH_GRPC_URL: http://dispatch-api:50056
+      AUTH_SERVICE_URL: http://auth-api:3000
+      TICKET_SERVICE_URL: http://ticket-api:3000
+      DRIVER_SERVICE_URL: http://driver-api:3000
+      EMPLOYEE_SERVICE_URL: http://employee-api:3000
+      TRACKING_UPDATE_INTERVAL_SECONDS: 3
+      TRACKING_STEPS: 60
+      GOOGLE_MAPS_ROUTES_API_KEY: ${GOOGLE_MAPS_ROUTES_API_KEY:-}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  reporting-api:
+    build: {context: ., dockerfile: reporting/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=reporting_db;Username=reporting_service;Password=${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      REDIS_URL: redis:6379,abortConnect=false,connectTimeout=300,syncTimeout=300,connectRetry=0
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+      BOOKING_SERVICE_URL: http://booking-api:3000
+      PAYMENT_SERVICE_URL: http://payment-api:3000
+      TICKET_SERVICE_URL: http://ticket-api:3000
+      EMPLOYEE_SERVICE_URL: http://employee-api:3000
+      DISPATCH_SERVICE_URL: http://dispatch-api:3000
+      DRIVER_SERVICE_URL: http://driver-api:3000
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    networks: [backend]
+
+  audit-api:
+    build: {context: ., dockerfile: audit/Dockerfile}
+    environment:
+      PORT: 3000
+      DATABASE_URL: Host=postgres;Port=5432;Database=audit_db;Username=audit_service;Password=${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD};Maximum Pool Size=8
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      AUDIT_SERVICE_URL: http://audit-api:3000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+      AUTH_SERVICE_URL: http://auth-api:3000
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  gateway:
+    build: {context: ., dockerfile: gateway/Dockerfile}
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
+    depends_on:
+      auth-api: {condition: service_started}
+    networks: [ingress, backend]
+
+  nginx:
+    build: {context: ., dockerfile: deploy/nginx/Dockerfile}
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      gateway: {condition: service_started}
+    networks: [ingress]
+
+networks:
+  ingress: {}
+  backend: {internal: true}
+
+volumes:
+  demo_postgres_data: {}
+  demo_rabbitmq_data: {}

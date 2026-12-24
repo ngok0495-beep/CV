@@ -18,7 +18,8 @@ public sealed record ResourceDefinition(string Table, string[] Fields, string[] 
 
 public static class ApiHost
 {
-    public static WebApplication Create(string[] args, string service, bool enableBearer = false)
+    public static WebApplication Create(string[] args, string service, bool enableBearer = false,
+        Action<WebApplicationBuilder>? configureBuilder = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         var connectionString = Environment.GetEnvironmentVariable("DATABASE_URL") ?? throw new InvalidOperationException("DATABASE_URL is required");
@@ -26,6 +27,7 @@ public static class ApiHost
         if (string.IsNullOrWhiteSpace(apiKey)) throw new InvalidOperationException("INTERNAL_API_KEY is required");
         builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PORT") ?? "3000"}");
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
+        configureBuilder?.Invoke(builder);
         OutboxInfrastructure.AddServices(builder.Services, service, connectionString);
         if (enableBearer)
         {
@@ -33,6 +35,12 @@ public static class ApiHost
             if (Encoding.UTF8.GetByteCount(jwtSecret) < 32) throw new InvalidOperationException("JWT_SECRET must be at least 32 bytes");
             builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
             {
+                options.Events = new JwtBearerEvents { OnMessageReceived = context =>
+                {
+                    if (context.Request.Path.StartsWithSegments("/hubs/tracking") && context.Request.Query.TryGetValue("access_token", out var token))
+                        context.Token = token;
+                    return Task.CompletedTask;
+                }};
                 options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
@@ -45,12 +53,13 @@ public static class ApiHost
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
                     NameClaimType = JwtRegisteredClaimNames.Sub,
                     RoleClaimType = "role",
-                    ClockSkew = TimeSpan.FromMinutes(1)
+                    ClockSkew = TimeSpan.Zero
                 };
             });
             builder.Services.AddAuthorization();
         }
         var app = builder.Build();
+        CorrelationContext.Use(app);
         app.Use(async (context, next) =>
         {
             try { await next(context); }
@@ -81,7 +90,11 @@ public static class ApiHost
             app.UseAuthentication();
             app.UseAuthorization();
         }
+        AuditCapture.Use(app, service);
         OutboxInfrastructure.MapInbox(app);
+        app.MapGet("/internal/metrics/auth-session", (HttpRequest request) =>
+            Authorized(request) ? Results.Ok(ServiceSessionValidation.CircuitSnapshot()) : Results.Unauthorized());
+        app.MapGet("/internal/metrics/messaging", MessagingDiagnostics.SnapshotAsync);
         return app;
     }
 

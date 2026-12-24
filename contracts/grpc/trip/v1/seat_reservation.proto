@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package busbooking.trip.v1;
+option csharp_namespace = "BusBooking.Contracts.Trip.V1";
+
+service SeatReservation {
+  rpc HoldSeats (HoldSeatsRequest) returns (HoldReply);
+  rpc GetHoldStatus (GetHoldStatusRequest) returns (HoldReply);
+  rpc ReleaseHold (ChangeHoldRequest) returns (HoldReply);
+  rpc CommitHold (ChangeHoldRequest) returns (HoldReply);
+}
+
+message HoldSeatsRequest {
+  string operation_id = 1; // UUID, stable across retries
+  string booking_id = 2;
+  string trip_id = 3;
+  repeated string seat_codes = 4;
+}
+
+message GetHoldStatusRequest { string operation_id = 1; }
+
+message ChangeHoldRequest {
+  string operation_id = 1;
+  string hold_id = 2;
+  string booking_id = 3;
+}
+
+message HeldSeat {
+  string seat_code = 1;
+  int64 price_vnd = 2;
+}
+
+message HoldReply {
+  string operation_id = 1;
+  string hold_id = 2;
+  string booking_id = 3;
+  string trip_id = 4;
+  string status = 5; // ACTIVE, RELEASED, EXPIRED, COMMITTED
+  string expires_at_utc = 6;
+  int64 total_vnd = 7;
+  repeated HeldSeat seats = 8;
+}

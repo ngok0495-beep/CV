@@ -1,0 +1,27 @@
+syntax = "proto3";
+package busbooking.fleet.v1;
+option csharp_namespace = "BusBooking.Contracts.Fleet.V1";
+
+service VehicleQuery {
+  rpc GetVehicleSnapshot (GetVehicleSnapshotRequest) returns (VehicleSnapshot);
+}
+
+message GetVehicleSnapshotRequest {
+  int64 vehicle_id = 1;
+  string departure_at_utc = 2;
+  string arrival_at_utc = 3;
+}
+message VehicleSeat {
+  string seat_code = 1;
+  int32 floor = 2;
+  int32 row_no = 3;
+  int32 col_no = 4;
+}
+message VehicleSnapshot {
+  int64 vehicle_id = 1;
+  int64 operator_id = 2;
+  string plate_number = 3;
+  int32 total_seats = 4;
+  int64 version = 5;
+  repeated VehicleSeat seats = 6;
+}

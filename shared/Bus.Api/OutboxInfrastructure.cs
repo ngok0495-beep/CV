@@ -10,18 +10,33 @@ using NpgsqlTypes;
 
 namespace Bus.Api;
 
-public sealed record OutboxEnvelope(Guid Id, string Source, string Type, long AggregateId, DateTimeOffset OccurredAt, JsonElement Payload);
-public sealed record OutboxSettings(string Source, string[] Targets);
+public sealed record OutboxEnvelope(Guid Id, string Source, string Type, long AggregateId, DateTimeOffset OccurredAt, JsonElement Payload,
+    Guid? CorrelationId = null);
+public sealed record OutboxSettings(string Source, string[] Targets, string[] BrokerTypes, string[] DualTypes);
+public interface IOutboxBusinessHandler
+{
+    Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message);
+}
 
 public static class OutboxInfrastructure
 {
     public static void AddServices(IServiceCollection services, string source, string connectionString)
     {
         services.AddSingleton(NpgsqlDataSource.Create(connectionString));
+        var brokerTypes = (Environment.GetEnvironmentVariable("OUTBOX_BROKER_TYPES") ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var dualTypes = (Environment.GetEnvironmentVariable("OUTBOX_DUAL_TYPES") ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         services.AddSingleton(new OutboxSettings(source, (Environment.GetEnvironmentVariable("OUTBOX_TARGETS") ?? "")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), brokerTypes, dualTypes));
         services.AddHttpClient("outbox", client => client.Timeout = TimeSpan.FromSeconds(5));
         services.AddHostedService<OutboxPublisher>();
+        if (Environment.GetEnvironmentVariable("AUDIT_SERVICE_URL") is { Length: > 0 } auditUrl)
+        {
+            services.AddHttpClient("audit", client => { client.BaseAddress = new Uri(auditUrl); client.Timeout = TimeSpan.FromSeconds(5); });
+            services.AddHostedService<AuditOutboxPublisher>();
+        }
+        if (brokerTypes.Length > 0) services.AddHostedService<BrokerOutboxPublisher>();
     }
 
     public static async Task InitializeAsync(WebApplication app)
@@ -35,6 +50,9 @@ public static class OutboxInfrastructure
                 attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                 locked_until TIMESTAMPTZ
             );
+            ALTER TABLE outbox_events ADD COLUMN IF NOT EXISTS broker_delivered_at TIMESTAMPTZ;
+            ALTER TABLE outbox_events ADD COLUMN IF NOT EXISTS correlation_id UUID;
+            CREATE TABLE IF NOT EXISTS outbox_dual_cutovers(event_type TEXT PRIMARY KEY, cutover_at TIMESTAMPTZ NOT NULL DEFAULT now());
             CREATE INDEX IF NOT EXISTS outbox_pending_idx ON outbox_events (next_attempt_at, created_at) WHERE delivered_at IS NULL;
             CREATE INDEX IF NOT EXISTS outbox_aggregate_idx ON outbox_events (source, event_type, aggregate_id);
             CREATE TABLE IF NOT EXISTS inbox_events (
@@ -50,6 +68,20 @@ public static class OutboxInfrastructure
             ALTER TABLE service_refs ADD COLUMN IF NOT EXISTS event_at TIMESTAMPTZ NOT NULL DEFAULT to_timestamp(0);
             """);
         await command.ExecuteNonQueryAsync();
+        foreach (var dualType in app.Services.GetRequiredService<OutboxSettings>().DualTypes)
+        {
+            await using var connection = await db.OpenConnectionAsync();
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using var cutover = new NpgsqlCommand("INSERT INTO outbox_dual_cutovers(event_type) VALUES (@type) ON CONFLICT DO NOTHING RETURNING event_type", connection, transaction);
+            cutover.Parameters.AddWithValue("type", dualType);
+            if (await cutover.ExecuteScalarAsync() is not null)
+            {
+                await using var old = new NpgsqlCommand("UPDATE outbox_events SET broker_delivered_at=delivered_at WHERE event_type=@type AND delivered_at IS NOT NULL AND broker_delivered_at IS NULL", connection, transaction);
+                old.Parameters.AddWithValue("type", dualType);
+                await old.ExecuteNonQueryAsync();
+            }
+            await transaction.CommitAsync();
+        }
         var source = app.Services.GetRequiredService<OutboxSettings>().Source;
         var tables = source switch
         {
@@ -80,18 +112,56 @@ public static class OutboxInfrastructure
     public static async Task EnqueueAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         string source, string type, long aggregateId, object payload)
     {
-        await using var command = new NpgsqlCommand("INSERT INTO outbox_events (id, source, event_type, aggregate_id, payload) VALUES (@id, @source, @type, @aggregate_id, @payload)", connection, transaction);
+        await using var command = new NpgsqlCommand("INSERT INTO outbox_events (id, source, event_type, aggregate_id, payload, correlation_id) VALUES (@id, @source, @type, @aggregate_id, @payload, @correlation)", connection, transaction);
         command.Parameters.AddWithValue("id", Guid.NewGuid());
         command.Parameters.AddWithValue("source", source);
         command.Parameters.AddWithValue("type", type);
         command.Parameters.AddWithValue("aggregate_id", aggregateId);
         command.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(payload) });
+        command.Parameters.Add(new NpgsqlParameter("correlation", NpgsqlDbType.Uuid) { Value = (object?)CorrelationContext.Current ?? DBNull.Value });
         await command.ExecuteNonQueryAsync();
     }
 
     public static void MapInbox(WebApplication app)
     {
         var destination = app.Services.GetRequiredService<OutboxSettings>().Source;
+        app.MapGet("/internal/reporting/events", async Task<IResult> (HttpRequest request, NpgsqlDataSource db) =>
+        {
+            if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+            var allowed = destination switch
+            {
+                "payment" => new[] { "payment.succeeded", "payment.refunded" },
+                "booking" => new[] { "bookings.upserted" },
+                "ticket" => new[] { "ticket.issued", "ticket.checked_in" },
+                "employee" => new[] { "shift.clocked_in", "shift.clocked_out" },
+                _ => Array.Empty<string>()
+            };
+            if (allowed.Length == 0) return Results.NotFound();
+            var afterText = request.Query["after"].FirstOrDefault();
+            var idText = request.Query["id"].FirstOrDefault();
+            if (afterText is not null && (!DateTimeOffset.TryParse(afterText, out _) || !Guid.TryParse(idText, out _)))
+                return Results.BadRequest(new { error = "Invalid cursor" });
+            var after = afterText is null ? DateTimeOffset.MinValue : DateTimeOffset.Parse(afterText);
+            var id = afterText is null ? Guid.Empty : Guid.Parse(idText!);
+            await using var command = db.CreateCommand("""
+                SELECT id,source,event_type,aggregate_id,created_at,payload::text,correlation_id
+                FROM outbox_events WHERE event_type=ANY(@types) AND (created_at,id)>(@after,@id)
+                ORDER BY created_at,id LIMIT 100
+                """);
+            command.Parameters.AddWithValue("types", allowed);
+            command.Parameters.AddWithValue("after", after.UtcDateTime);
+            command.Parameters.AddWithValue("id", id);
+            var events = new List<OutboxEnvelope>();
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                using var payload = JsonDocument.Parse(reader.GetString(5));
+                events.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
+                    reader.GetInt64(3), reader.GetDateTime(4), payload.RootElement.Clone(),
+                    reader.IsDBNull(6) ? null : reader.GetGuid(6)));
+            }
+            return Results.Ok(events);
+        });
         app.MapGet("/internal/refs/{source}/{resource}/{id}", async Task<IResult> (HttpRequest request, string source, string resource, long id, NpgsqlDataSource db) =>
         {
             if (!ApiHost.Authorized(request)) return Results.Json(new { error = "Invalid API key" }, statusCode: 401);
@@ -108,7 +178,9 @@ public static class OutboxInfrastructure
             if (!request.HasJsonContentType()) return Results.BadRequest(new { error = "JSON required" });
             var message = await request.ReadFromJsonAsync<OutboxEnvelope>();
             if (message is null || message.Id == Guid.Empty || string.IsNullOrWhiteSpace(message.Source)
-                || string.IsNullOrWhiteSpace(message.Type) || message.AggregateId < 1 || message.OccurredAt == default || message.Payload.ValueKind != JsonValueKind.Object)
+                || string.IsNullOrWhiteSpace(message.Type)
+                || (message.AggregateId < 1 && !(message.AggregateId == 0 && destination == "audit" && message.Type == "audit.activity"))
+                || message.OccurredAt == default || message.Payload.ValueKind != JsonValueKind.Object)
                 return Results.BadRequest(new { error = "Invalid event" });
 
             await using var connection = await db.OpenConnectionAsync();
@@ -119,7 +191,12 @@ public static class OutboxInfrastructure
             insert.Parameters.AddWithValue("type", message.Type);
             var inserted = await insert.ExecuteScalarAsync();
             if (inserted is not null)
+            {
+                using var correlation = CorrelationContext.Begin(message.CorrelationId);
                 await ApplyAsync(connection, transaction, destination, message);
+                if (app.Services.GetService<IOutboxBusinessHandler>() is { } handler)
+                    await handler.ApplyAsync(connection, transaction, message);
+            }
             await transaction.CommitAsync();
             return Results.Ok(new { accepted = true });
         });
@@ -184,18 +261,21 @@ public sealed class OutboxPublisher(NpgsqlDataSource db, OutboxSettings settings
             UPDATE outbox_events SET locked_until = now() + interval '30 seconds'
             WHERE id IN (
                 SELECT id FROM outbox_events
-                WHERE delivered_at IS NULL AND next_attempt_at <= now()
+                WHERE delivered_at IS NULL AND next_attempt_at <= now() AND event_type <> 'audit.activity'
+                  AND (NOT (event_type = ANY(@broker_types)) OR event_type = ANY(@dual_types))
                   AND (locked_until IS NULL OR locked_until < now())
                 ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED
             )
-            RETURNING id, source, event_type, aggregate_id, created_at, payload::text, attempts
+            RETURNING id, source, event_type, aggregate_id, created_at, payload::text, attempts, correlation_id
             """);
+        claim.Parameters.AddWithValue("broker_types", settings.BrokerTypes);
+        claim.Parameters.AddWithValue("dual_types", settings.DualTypes);
         var batch = new List<(OutboxEnvelope Message, int Attempts)>();
         await using (var reader = await claim.ExecuteReaderAsync(cancellationToken))
             while (await reader.ReadAsync(cancellationToken))
             {
                 using var json = JsonDocument.Parse(reader.GetString(5));
-                batch.Add((new OutboxEnvelope(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3), reader.GetFieldValue<DateTime>(4), json.RootElement.Clone()), reader.GetInt32(6)));
+                batch.Add((new OutboxEnvelope(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3), reader.GetFieldValue<DateTime>(4), json.RootElement.Clone(), reader.IsDBNull(7) ? null : reader.GetGuid(7)), reader.GetInt32(6)));
             }
 
         foreach (var item in batch)
@@ -208,6 +288,8 @@ public sealed class OutboxPublisher(NpgsqlDataSource db, OutboxSettings settings
                     using var client = clients.CreateClient("outbox");
                     using var request = new HttpRequestMessage(HttpMethod.Post, target) { Content = JsonContent.Create(item.Message) };
                     request.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));
+                    if (item.Message.CorrelationId is { } correlation)
+                        request.Headers.Add("x-correlation-id", correlation.ToString("D"));
                     using var response = await client.SendAsync(request, cancellationToken);
                     if (!response.IsSuccessStatusCode)
                     {

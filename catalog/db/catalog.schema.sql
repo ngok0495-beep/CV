@@ -19,6 +19,8 @@ CREATE TABLE routes (
     destination_station_id BIGINT NOT NULL REFERENCES stations(id),
     distance_km NUMERIC(9,2) NOT NULL CHECK (distance_km > 0),
     duration_min INTEGER NOT NULL CHECK (duration_min > 0),
+    version BIGINT NOT NULL DEFAULT 1,
+    is_active BOOLEAN NOT NULL DEFAULT true,
     CONSTRAINT routes_distinct_stations CHECK (origin_station_id <> destination_station_id),
     CONSTRAINT routes_station_pair_unique UNIQUE (origin_station_id, destination_station_id)
 );
@@ -28,7 +30,8 @@ CREATE TABLE buses (
     operator_id BIGINT NOT NULL REFERENCES operators(id),
     plate_number VARCHAR(30) NOT NULL UNIQUE,
     bus_type VARCHAR(80) NOT NULL,
-    total_seats INTEGER NOT NULL CHECK (total_seats > 0)
+    total_seats INTEGER NOT NULL CHECK (total_seats > 0),
+    version BIGINT NOT NULL DEFAULT 1
 );
 
 CREATE TABLE seat_templates (
