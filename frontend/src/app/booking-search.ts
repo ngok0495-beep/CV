@@ -1,12 +1,13 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, OnChanges, OnInit, Output, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 type Trip = { id: string; origin_city: string; destination_city: string; departure_time: string;
   arrival_time: string; base_price: string; available_seats: number };
 type Seat = { seat_code: string; price: string; status: string };
 type Passenger = { seat_code: string; passenger_name: string; passenger_phone: string };
-type Booking = { id: string; status: string };
+type Booking = { id: string; status: string; trip_id?: string; total_amount?: string;
+  seats?: { seat_code: string; passenger_name: string }[] };
 type FeaturedRoute = { origin_city: string; destination_city: string; next_departure: string; trip_count: number };
 
 function localDate(offsetDays = 0): string {
@@ -21,7 +22,7 @@ function localDate(offsetDays = 0): string {
   templateUrl: './booking-search.html',
   styleUrl: './booking-search.scss',
 })
-export class BookingSearch implements OnInit {
+export class BookingSearch implements OnInit, OnChanges {
   constructor(private readonly changeDetector: ChangeDetectorRef) {}
 
   @ViewChild('seatPanel') private seatPanel?: ElementRef<HTMLElement>;
@@ -46,7 +47,15 @@ export class BookingSearch implements OnInit {
   notice = '';
   checkoutUrl = '';
   bookingId = '';
+  returnedBooking: Booking | null = null;
+  returnPaymentSucceeded = false;
+  checkingReturn = false;
+  returnError = '';
   private bookingKey = '';
+  readonly returnBookingId = (() => {
+    const id = new URLSearchParams(window.location.search).get('booking_id') ?? '';
+    return /^[1-9]\d*$/.test(id) ? id : '';
+  })();
 
   get minDate(): string { return localDate(); }
   get displayRoutes(): FeaturedRoute[] {
@@ -65,6 +74,52 @@ export class BookingSearch implements OnInit {
   swapCities(): void { [this.from, this.to] = [this.to, this.from]; }
 
   ngOnInit(): void { void this.loadRoutes(); }
+  ngOnChanges(): void {
+    this.returnedBooking = null;
+    this.returnPaymentSucceeded = false;
+    if (this.returnBookingId && this.token && !this.checkingReturn && !this.returnedBooking)
+      void this.checkReturnedBooking();
+  }
+
+  async checkReturnedBooking(): Promise<void> {
+    if (!this.returnBookingId || !this.token || this.checkingReturn) return;
+    const ownerToken = this.token;
+    this.checkingReturn = true; this.returnError = '';
+    try {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const booking = await this.authorized(`/bookings/${this.returnBookingId}`) as Booking;
+        if (this.token !== ownerToken) return;
+        this.returnedBooking = booking;
+        if (booking.status === 'CONFIRMED') {
+          this.bookingCreated.emit();
+          break;
+        }
+        if (booking.status !== 'AWAITING_PAYMENT' && booking.status !== 'PENDING_HOLD') break;
+        if (new URLSearchParams(window.location.search).get('payment') === 'cancel') break;
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      if (this.returnedBooking?.status === 'AWAITING_PAYMENT') {
+        const checkout = await this.authorized(`/bookings/${this.returnBookingId}/checkout`, 'POST') as
+          { payment_id: string; checkout_url: string };
+        this.checkoutUrl = checkout.checkout_url;
+        const payment = await this.authorized(`/payments/${checkout.payment_id}`) as { status: string };
+        this.returnPaymentSucceeded = payment.status === 'SUCCEEDED';
+      }
+    } catch (error) { this.returnError = this.readError(error); }
+    finally {
+      this.checkingReturn = false;
+      if (this.token && this.token !== ownerToken) void this.checkReturnedBooking();
+    }
+  }
+
+  async retryCheckout(): Promise<void> {
+    if (!this.returnBookingId || !this.token) { this.loginRequested.emit(); return; }
+    this.returnError = '';
+    try {
+      const checkout = await this.authorized(`/bookings/${this.returnBookingId}/checkout`, 'POST') as { checkout_url: string };
+      this.openCheckout(checkout.checkout_url);
+    } catch (error) { this.returnError = this.readError(error); }
+  }
 
   private async loadRoutes(): Promise<void> {
     try {
@@ -152,9 +207,8 @@ export class BookingSearch implements OnInit {
       }
       if (booking.status === 'AWAITING_PAYMENT') {
         const checkout = await this.authorized(`/bookings/${booking.id}/checkout`, 'POST') as { checkout_url: string };
-        this.checkoutUrl = checkout.checkout_url;
-        this.notice = `Đã giữ ${this.selectedSeats.length} ghế. Hoàn tất thanh toán thử nghiệm để nhận vé.`;
-        this.bookingCreated.emit();
+        this.notice = `Đã giữ ${this.selectedSeats.length} ghế. Đang chuyển đến thanh toán thử nghiệm.`;
+        this.openCheckout(checkout.checkout_url);
       } else if (booking.status === 'CONFIRMED') {
         this.notice = 'Đơn đã được xác nhận. Vé sẽ xuất hiện trong tài khoản của bạn.';
         this.bookingCreated.emit();
@@ -162,6 +216,18 @@ export class BookingSearch implements OnInit {
     } catch (error) { this.error = this.readError(error); }
     finally { this.busy = false; }
   }
+
+  private openCheckout(url: string): void {
+    const target = new URL(url, window.location.origin);
+    const localSandbox = target.origin === window.location.origin && /^\/sandbox\/checkout\/[^/]+$/.test(target.pathname);
+    const stripeTest = target.protocol === 'https:' && target.hostname === 'checkout.stripe.com';
+    if (!localSandbox && !stripeTest)
+      throw new Error('Địa chỉ thanh toán không hợp lệ.');
+    this.checkoutUrl = url;
+    this.navigateTo(target.href);
+  }
+
+  private navigateTo(url: string): void { window.location.assign(url); }
 
   private async authorized(path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> {
     const response = await fetch(path, { method, cache: 'no-store', headers: {
