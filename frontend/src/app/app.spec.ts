@@ -24,4 +24,24 @@ describe('App', () => {
     fixture.detectChanges();
     expect(compiled.querySelector('input[type="password"]')).toBeTruthy();
   });
+
+  it('ends the browser session when its one-hour access token expires', async () => {
+    (window.fetch as jasmine.Spy).and.callFake(async input => {
+      const path = String(input);
+      const body = path === '/auth/login' ? { token: 'synthetic-token', expires_in: 3600 }
+        : path === '/auth/me' ? { role: 'USER' } : [];
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.email = 'synthetic@example.test';
+    app.password = 'Synthetic!123';
+    await app.login();
+    expect(app.token).toBe('synthetic-token');
+    app['startSessionTimer'](0.01);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(app.token).toBe('');
+    expect(app.showLogin).toBeTrue();
+    expect(app.authNotice).toContain('hết hạn');
+  });
 });

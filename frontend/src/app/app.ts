@@ -82,6 +82,7 @@ export class App implements OnDestroy {
   private trackingHub: HubConnection | null = null;
   private trackingTripId = 0;
   private staleTimer: ReturnType<typeof setInterval> | null = null;
+  private sessionTimer: ReturnType<typeof setTimeout> | null = null;
 
   private async api(path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> {
     const response = await fetch(path, { method, cache: 'no-store', headers: {
@@ -97,8 +98,9 @@ export class App implements OnDestroy {
   async login(): Promise<void> {
     this.busy = true; this.authError = ''; this.authNotice = '';
     try {
-      const session = await this.api('/auth/login', 'POST', { email: this.email, password: this.password }) as { token: string };
+      const session = await this.api('/auth/login', 'POST', { email: this.email, password: this.password }) as { token: string; expires_in: number };
       this.token = session.token; this.password = '';
+      this.startSessionTimer(session.expires_in);
       const account = await this.api('/auth/me') as { role: string };
       if (account.role !== 'ADMIN' && account.role !== 'DRIVER' && account.role !== 'EMPLOYEE' && account.role !== 'USER')
         throw new Error('Vai trò này chưa có trang theo dõi.');
@@ -298,7 +300,7 @@ export class App implements OnDestroy {
     if (hub) await hub.stop();
   }
 
-  ngOnDestroy(): void { void this.stopTracking(); }
+  ngOnDestroy(): void { this.clearSessionTimer(); void this.stopTracking(); }
   chooseShift(item: Shift): void { this.selectedShiftId = Number(item.id); this.shiftReport = null; }
 
   async assignmentAction(action: 'accept' | 'decline'): Promise<void> {
@@ -395,7 +397,22 @@ export class App implements OnDestroy {
     });
   }
 
-  logout(): void { void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
+  private startSessionTimer(seconds: number): void {
+    this.clearSessionTimer();
+    if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('Thời hạn phiên đăng nhập không hợp lệ.');
+    this.sessionTimer = setTimeout(() => {
+      this.logout();
+      this.authNotice = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+      this.showLogin = true;
+    }, seconds * 1000);
+  }
+
+  private clearSessionTimer(): void {
+    if (this.sessionTimer !== null) clearTimeout(this.sessionTimer);
+    this.sessionTimer = null;
+  }
+
+  logout(): void { this.clearSessionTimer(); void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true; this.message = '';
     try { await action(); } catch (error) { this.message = this.error(error); }

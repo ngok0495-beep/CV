@@ -41,6 +41,7 @@ Không giới hạn số tuần; tiến độ phụ thuộc vào kết quả ngh
 | Phase 17 | Audit coverage (post-V3) | Anonymous Auth failure and broker-worker activity audit, role-safe queries and replay tests |
 | Phase 18 | Trace continuity (post-V3) | Correlation across selected REST, gRPC and broker paths with end-to-end trace verification |
 | Phase 19 | Desktop web completion (post-V3) | Booking search, trip results, seat selection, sign-in dialog and Vietnamese display verified in a desktop browser; no deployment |
+| Phase 20 | One-hour session and booking scroll (post-V3) | Absolute one-hour Auth session; desktop booking scrolls to the selected trip and passenger section |
 
 Ghi chú triển khai Phase 5: Booking phục vụ `GetPayableBooking` và `GetBookingSnapshot` qua gRPC V1 riêng trong mạng nội bộ. Payment xác thực snapshot trước checkout; Ticket đối chiếu vé sau khi nhận `booking.confirmed`. [Audit Phase 5](audits/phase-5.md) đã chốt sau khi [CI run 47451609153](https://github.com/ngok0495-beep/CV/actions/runs/47451609153) pass toàn bộ E2E, replay và fault recovery.
 
@@ -223,6 +224,8 @@ Auth now audits anonymous failed logins without storing submitted credentials or
 Phase 18 verified one selected Booking REST → Trip gRPC → Booking outbox → RabbitMQ → Reporting Audit trace, including a single public correlation response header. The .NET 10 Release build, architecture tests, demo Compose validation and synthetic end-to-end test passed locally. [CI run 49768049260](https://github.com/ngok0495-beep/CV/actions/runs/49768049260) passed the full regression and Phase 18 gate on source commit `ad7a637`. See [Phase 18 audit](audits/phase-18.md). Phase 19 was subsequently added for desktop web completion at the user's request.
 
 Phase 19 finalizes the desktop booking UI without changing service contracts or databases. The existing six local UI edits were reviewed and checked in a desktop browser; Angular now uses `vi-VN` formatting for prices and dates, and selected seats remain visibly selected on hover. The local build, four browser tests, a synthetic desktop booking flow and four-role dashboard checks passed. [CI run 49975881873](https://github.com/ngok0495-beep/CV/actions/runs/49975881873) passed the full regression on source commit `c6d744d`. See [Phase 19 audit](audits/phase-19.md). No deployment is part of this phase.
+
+Phase 20 sets the Auth access token and refresh family to an absolute one-hour deadline, including existing families by checking their original creation time. The Angular desktop page clears its local session at expiry and scrolls to the selected trip's seat and passenger section after loading seats. See [Phase 20 audit](audits/phase-20.md). No deployment is part of this phase.
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 
