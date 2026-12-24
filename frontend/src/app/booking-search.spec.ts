@@ -29,7 +29,12 @@ describe('BookingSearch', () => {
     await component.chooseRoute(route);
     expect(component.trips.length).toBe(1);
     expect(fetchSpy.calls.allArgs().some(args => String(args[0]).includes('passengers=1'))).toBeTrue();
+    const scrollSpy = spyOn(HTMLElement.prototype, 'scrollIntoView');
     await component.chooseTrip(trip);
+    expect(fixture.nativeElement.querySelector('.seat-panel #seat-title').textContent).toContain('42');
+    expect(scrollSpy).toHaveBeenCalledWith({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start',
+    });
     component.toggleSeat(component.seats[1]);
     expect(component.selectedSeats.length).toBe(0);
     component.toggleSeat(component.seats[0]);

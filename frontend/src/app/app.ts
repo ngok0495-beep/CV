@@ -1,5 +1,5 @@
 import { DatePipe, JsonPipe, DecimalPipe } from '@angular/common';
-import { Component, OnDestroy } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
 import { BookingSearch } from './booking-search';
@@ -17,6 +17,8 @@ type TripReportRow = { trip_id: string; operator_id: string; booking_count: stri
   net_revenue_vnd: string; issued_tickets: string; checked_in_tickets: string };
 type AuditRow = { id: string; source: string; actor_id: string; actor_role: string; action: string;
   resource: string; target_id: string | null; status_code: number; correlation_id: string; occurred_at: string };
+type StoredSession = { token: string; expiresAt: number };
+const sessionKey = 'busbooking.webSession';
 
 @Component({
   selector: 'app-root',
@@ -24,7 +26,7 @@ type AuditRow = { id: string; source: string; actor_id: string; actor_role: stri
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
-export class App implements OnDestroy {
+export class App implements OnInit, OnDestroy {
   email = '';
   password = '';
   showLogin = false;
@@ -82,6 +84,33 @@ export class App implements OnDestroy {
   private trackingHub: HubConnection | null = null;
   private trackingTripId = 0;
   private staleTimer: ReturnType<typeof setInterval> | null = null;
+  private sessionTimer: ReturnType<typeof setTimeout> | null = null;
+
+  ngOnInit(): void { void this.restoreSession(); }
+
+  private async restoreSession(): Promise<void> {
+    let saved: StoredSession | null = null;
+    try { saved = JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null') as StoredSession | null; }
+    catch { try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } return; }
+    if (!saved) return;
+    if (typeof saved.token !== 'string' || !saved.token || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now()) {
+      try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ }
+      return;
+    }
+    this.token = saved.token;
+    this.startSessionTimer(Math.max(0.001, (saved.expiresAt - Date.now()) / 1000));
+    try {
+      const account = await this.api('/auth/me') as { role: string };
+      if (this.token !== saved.token) return;
+      if (account.role !== 'ADMIN' && account.role !== 'DRIVER' && account.role !== 'EMPLOYEE' && account.role !== 'USER')
+        throw new Error('Vai trò không hợp lệ.');
+      this.role = account.role;
+      if (account.role === 'DRIVER' || account.role === 'EMPLOYEE')
+        await this.api(account.role === 'DRIVER' ? '/drivers/me' : '/employees/me');
+      if (this.token !== saved.token) return;
+      await this.refresh();
+    } catch { if (this.token === saved.token) this.logout(); }
+  }
 
   private async api(path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> {
     const response = await fetch(path, { method, cache: 'no-store', headers: {
@@ -97,14 +126,19 @@ export class App implements OnDestroy {
   async login(): Promise<void> {
     this.busy = true; this.authError = ''; this.authNotice = '';
     try {
-      const session = await this.api('/auth/login', 'POST', { email: this.email, password: this.password }) as { token: string };
+      const session = await this.api('/auth/login', 'POST', { email: this.email, password: this.password }) as { token: string; expires_in: number };
+      const expiresAt = Date.now() + session.expires_in * 1000;
       this.token = session.token; this.password = '';
+      this.startSessionTimer(session.expires_in);
       const account = await this.api('/auth/me') as { role: string };
       if (account.role !== 'ADMIN' && account.role !== 'DRIVER' && account.role !== 'EMPLOYEE' && account.role !== 'USER')
         throw new Error('Vai trò này chưa có trang theo dõi.');
       this.role = account.role;
       if (account.role === 'DRIVER' || account.role === 'EMPLOYEE')
         await this.api(account.role === 'DRIVER' ? '/drivers/me' : '/employees/me');
+      if (this.token !== session.token) throw new Error('Phiên đăng nhập đã hết hạn.');
+      try { sessionStorage.setItem(sessionKey, JSON.stringify({ token: session.token, expiresAt } satisfies StoredSession)); }
+      catch { /* Browsers that block storage can still use this tab until the token expires. */ }
       await this.refresh();
       this.showLogin = false;
     } catch (error) { this.logout(); this.authError = this.error(error); }
@@ -298,7 +332,7 @@ export class App implements OnDestroy {
     if (hub) await hub.stop();
   }
 
-  ngOnDestroy(): void { void this.stopTracking(); }
+  ngOnDestroy(): void { this.clearSessionTimer(); void this.stopTracking(); }
   chooseShift(item: Shift): void { this.selectedShiftId = Number(item.id); this.shiftReport = null; }
 
   async assignmentAction(action: 'accept' | 'decline'): Promise<void> {
@@ -395,7 +429,22 @@ export class App implements OnDestroy {
     });
   }
 
-  logout(): void { void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
+  private startSessionTimer(seconds: number): void {
+    this.clearSessionTimer();
+    if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('Thời hạn phiên đăng nhập không hợp lệ.');
+    this.sessionTimer = setTimeout(() => {
+      this.logout();
+      this.authNotice = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+      this.showLogin = true;
+    }, seconds * 1000);
+  }
+
+  private clearSessionTimer(): void {
+    if (this.sessionTimer !== null) clearTimeout(this.sessionTimer);
+    this.sessionTimer = null;
+  }
+
+  logout(): void { this.clearSessionTimer(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true; this.message = '';
     try { await action(); } catch (error) { this.message = this.error(error); }

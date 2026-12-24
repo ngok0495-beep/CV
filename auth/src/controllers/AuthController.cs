@@ -142,7 +142,8 @@ public sealed class AuthController(UserManager<ApplicationUser> users, SignInMan
         if (rotated is null) return Unauthorized(new { error = "Invalid refresh token" });
         var user = await users.FindByIdAsync(rotated.UserId.ToString());
         if (user is null || !user.IsActive) return Unauthorized(new { error = "Invalid refresh token" });
-        return SessionResponse(new IssuedSession(sessions.CreateAccess(user, rotated.FamilyId), rotated.RefreshToken, AuthSessions.AccessSeconds));
+        return SessionResponse(new IssuedSession(sessions.CreateAccess(user, rotated.FamilyId, rotated.ExpiresAt), rotated.RefreshToken,
+            Math.Max(1, (int)Math.Ceiling((rotated.ExpiresAt - DateTime.UtcNow).TotalSeconds))));
     }
 
     [HttpPost("forgot-password")]
@@ -256,7 +257,7 @@ public sealed class AuthController(UserManager<ApplicationUser> users, SignInMan
             Response.Cookies.Append("__Host-bus-refresh", issued.RefreshToken, new CookieOptions
             {
                 HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict,
-                Path = "/", Expires = DateTimeOffset.UtcNow.AddDays(30)
+                Path = "/", Expires = DateTimeOffset.UtcNow.AddSeconds(issued.ExpiresIn)
             });
             return Ok(new { token = issued.AccessToken, token_type = "Bearer", expires_in = issued.ExpiresIn });
         }

@@ -10,7 +10,7 @@ YARP chỉ công khai các route nghiệp vụ được cấu hình trong Gatewa
 
 ## Giao diện đăng nhập trong Compose phát triển
 
-Sau khi chạy Docker Compose phát triển, mở `http://localhost:3001/` để đăng nhập. Giao diện gọi `POST /auth/login`, xác thực bằng Bearer token qua `GET /auth/me`, làm mới phiên bằng `POST /auth/refresh`, rồi chuyển đến `/home.html`. Nút **Đăng xuất** gọi `POST /auth/logout` để thu hồi family và xóa token trong tab. Trên HTTP cục bộ, refresh token được trả bằng JSON và giữ tạm trong `sessionStorage`; khi Auth nhận HTTPS, refresh token được đặt trong cookie `Secure`, `HttpOnly`, `SameSite=Strict`. Access token có hạn 15 phút; Auth/User kiểm tra trạng thái phiên đối với route hồ sơ. Trang chính vẫn dùng `/api/locations` và `/api/trips/search` như trước.
+Sau khi chạy Docker Compose phát triển, mở `http://localhost:3001/` để đăng nhập. Giao diện gọi `POST /auth/login`, xác thực bằng Bearer token qua `GET /auth/me`, làm mới phiên bằng `POST /auth/refresh`, rồi chuyển đến `/home.html`. Nút **Đăng xuất** gọi `POST /auth/logout` để thu hồi family và xóa token trong tab. Trên HTTP cục bộ, refresh token được trả bằng JSON và giữ tạm trong `sessionStorage`; khi Auth nhận HTTPS, refresh token được đặt trong cookie `Secure`, `HttpOnly`, `SameSite=Strict`. Phiên đăng nhập hết hạn sau 1 giờ tính từ lúc đăng nhập; refresh token xoay vòng nhưng không kéo dài mốc này. Auth/User kiểm tra trạng thái phiên đối với route hồ sơ. Trang chính vẫn dùng `/api/locations` và `/api/trips/search` như trước.
 
 Toàn bộ 15 API backend và Gateway dùng ASP.NET Core 10 và C#. `global.json` khóa SDK 10.0.405; Dockerfile dùng runtime 10.0.16. Mỗi service có Dockerfile và database PostgreSQL logic riêng, trừ Auth dùng ASP.NET Core Identity để tự tạo bảng trên database mới. Các API CRUD dùng thư viện C# chung trong `shared/Bus.Api`.
 
@@ -164,3 +164,5 @@ Private messaging diagnostics report outbox backlog, retries, consumer counters 
 ## Phase 19: desktop booking web
 
 The desktop Angular page brings search, featured routes, departure times, seat selection, passenger details and sign-in into one booking flow. Prices and Angular dates use the Vietnamese locale. The demo notice remains in the footer. Synthetic desktop browser checks cover city selectors, results, seat pricing, the login dialog and all four role dashboards. [Phase 19 audit](docs/audits/phase-19.md) and [CI run 49975881873](https://github.com/ngok0495-beep/CV/actions/runs/49975881873) record the evidence. This work does not deploy the application.
+
+The Angular login survives F5 in the same browser tab by keeping only the access token and its original expiry in `sessionStorage`. On reload it checks `/auth/me` before restoring the dashboard. Logout or the one-hour deadline removes the stored token. See the [Phase 20 audit](docs/audits/phase-20.md).

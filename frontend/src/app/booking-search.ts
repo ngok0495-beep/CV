@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 type Trip = { id: string; origin_city: string; destination_city: string; departure_time: string;
@@ -22,6 +22,9 @@ function localDate(offsetDays = 0): string {
   styleUrl: './booking-search.scss',
 })
 export class BookingSearch implements OnInit {
+  constructor(private readonly changeDetector: ChangeDetectorRef) {}
+
+  @ViewChild('seatPanel') private seatPanel?: ElementRef<HTMLElement>;
   @Input() token = '';
   @Output() loginRequested = new EventEmitter<void>();
   @Output() bookingCreated = new EventEmitter<void>();
@@ -110,7 +113,14 @@ export class BookingSearch implements OnInit {
       if (!response.ok) throw new Error(`Không thể tải sơ đồ ghế (HTTP ${response.status}).`);
       this.seats = await response.json() as Seat[];
     } catch (error) { this.error = this.readError(error); this.seats = []; }
-    finally { this.busy = false; }
+    finally {
+      this.busy = false;
+      this.changeDetector.detectChanges();
+      this.seatPanel?.nativeElement.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    }
   }
 
   toggleSeat(seat: Seat): void {
