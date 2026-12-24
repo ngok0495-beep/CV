@@ -16,8 +16,8 @@ Updated: 2026-12-24. Scope: local desktop web and Auth session behavior. No prod
 - [x] `dotnet test tests/Architecture.Tests/Architecture.Tests.csproj --no-restore -v minimal` passed 4/4.
 - [x] `npm run build` in `frontend` passed.
 - [x] `npm test -- --watch=false --browsers=ChromeHeadless` in `frontend`, using local Edge, passed 5/5.
-- [ ] Full Compose Phase 1 integration regression on the updated images.
+- [x] [CI run 51501338329](https://github.com/ngok0495-beep/CV/actions/runs/51501338329) passed the full .NET 10, Angular and Compose integration regression on source commit `e1da025`, including the updated Phase 1 session assertions.
 
 ## Limits
 
-The browser expiry test invokes the scheduled expiry callback without waiting one hour. The backend integration check verifies token expiry claims and refresh behavior against running services; its full Compose run is still pending. No external deployment was performed.
+The browser expiry test shortens its timer after sign-in so it does not wait one hour. The Compose integration check verifies token expiry claims and refresh behavior against running services. No external deployment was performed.
