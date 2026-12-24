@@ -40,6 +40,7 @@ public static class PaymentEndpoints
         app.MapPost("/payments/webhooks/mock", Webhook);
         app.MapGet("/sandbox/checkout/{token}", CheckoutPage);
         app.MapPost("/sandbox/checkout/{token}/confirm", ConfirmSandbox);
+        app.MapPost("/sandbox/checkout/{token}/pay", PaySandbox);
         app.MapGet("/payments/{id:long}", GetPayment);
     }
 
@@ -103,14 +104,34 @@ public static class PaymentEndpoints
         if (payment is null) return Results.NotFound();
         if (payment.Value.Expires <= DateTime.UtcNow || payment.Value.Status != "PENDING")
             return Results.Conflict(new { error = "Checkout is no longer available" });
-        var html = $"""
-            <!doctype html><html lang="vi"><meta charset="utf-8"><title>Thanh toán mô phỏng</title>
-            <body><main><h1>Thanh toán mô phỏng</h1><p>Đây là môi trường thử nghiệm; không nhập thông tin thẻ.</p>
-            <p>Số tiền: {payment.Value.Amount.ToString("N0", CultureInfo.InvariantCulture)} VND</p>
-            <form method="post" action="/sandbox/checkout/{token}/confirm"><button type="submit">Xác nhận thanh toán thử</button></form>
+        var html = $$"""
+            <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Thanh toán thử nghiệm | BusBooking</title><style>
+            *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f7f3ee;color:#30241d;font:16px Arial,sans-serif}
+            main{width:min(100%,480px);padding:32px;border:1px solid #eadbd0;border-radius:20px;background:#fff;box-shadow:0 16px 44px #7c260b18}
+            .brand{color:#d94e1f;font-weight:800}h1{font-size:28px;margin:16px 0 8px}p{line-height:1.5;color:#695c53}
+            .amount{padding:18px;margin:24px 0;border-radius:12px;background:#fff4eb;display:flex;justify-content:space-between;gap:12px}
+            .amount strong{color:#ba411c}button{width:100%;border:0;border-radius:10px;padding:15px;background:#df5828;color:white;font-size:16px;font-weight:700;cursor:pointer}
+            a{display:block;text-align:center;margin-top:20px;color:#955031}small{display:block;margin-top:18px;color:#7d7068}
+            </style></head><body><main><div class="brand">BusBooking</div><h1>Thanh toán thử nghiệm</h1>
+            <p>Ghế của đơn #{{payment.Value.BookingId}} đang được giữ. Xác nhận trước khi hết hạn để nhận vé.</p>
+            <div class="amount"><span>Tổng thanh toán</span><strong>{{payment.Value.Amount.ToString("N0", CultureInfo.InvariantCulture)}} ₫</strong></div>
+            <form method="post" action="/sandbox/checkout/{{token}}/pay"><button type="submit">Xác nhận thanh toán thử</button></form>
+            <a href="/?booking_id={{payment.Value.BookingId}}&amp;payment=cancel">Quay lại đơn hàng</a>
+            <small>Chỉ mô phỏng thanh toán; không nhập thông tin thẻ hoặc sử dụng tiền thật.</small>
             </main></body></html>
             """;
         return Results.Content(html, "text/html; charset=utf-8");
+    }
+
+    private static async Task<IResult> PaySandbox(string token, NpgsqlDataSource db)
+    {
+        var payment = await LookupToken(db, token);
+        if (payment is null) return Results.NotFound();
+        var result = await ConfirmSandbox(token, db);
+        return result is IStatusCodeHttpResult { StatusCode: 200 }
+            ? Results.Redirect($"/?booking_id={payment.Value.BookingId}&payment=return")
+            : result;
     }
 
     private static async Task<IResult> ConfirmSandbox(string token, NpgsqlDataSource db)
@@ -267,13 +288,13 @@ public static class PaymentEndpoints
         return Results.Ok(rows[0]);
     }
 
-    private static async Task<(long Id, decimal Amount, DateTime Expires, string Status)?> LookupToken(NpgsqlDataSource db, string token)
+    private static async Task<(long Id, long BookingId, decimal Amount, DateTime Expires, string Status)?> LookupToken(NpgsqlDataSource db, string token)
     {
         if (token.Length != 64 || !token.All(Uri.IsHexDigit)) return null;
-        await using var command = db.CreateCommand("SELECT id,amount,checkout_expires_at,status FROM payments WHERE checkout_token_hash=@hash");
+        await using var command = db.CreateCommand("SELECT id,booking_id,amount,checkout_expires_at,status FROM payments WHERE checkout_token_hash=@hash");
         command.Parameters.AddWithValue("hash", Sha(token));
         await using var reader = await command.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? (reader.GetInt64(0), reader.GetDecimal(1), reader.GetDateTime(2), reader.GetString(3)) : null;
+        return await reader.ReadAsync() ? (reader.GetInt64(0), reader.GetInt64(1), reader.GetDecimal(2), reader.GetDateTime(3), reader.GetString(4)) : null;
     }
 
     private static string Token(long bookingId) => Convert.ToHexString(HMACSHA256.HashData(

@@ -53,6 +53,36 @@
   </div>
 </section>
 
+@if (returnBookingId) {
+  <section class="payment-result" aria-live="polite">
+    <span class="eyebrow">KẾT QUẢ ĐẶT GHẾ</span>
+    <h2>Đơn #{{ returnBookingId }}</h2>
+    @if (returnedBooking?.status === 'CONFIRMED') {
+      <p>Thanh toán thành công. Ghế đã được xác nhận và vé đang được phát hành.</p>
+      <p>Ghế: @for (seat of returnedBooking?.seats ?? []; track seat.seat_code) { <strong>{{ seat.seat_code }} </strong> }</p>
+      <p>Tổng tiền: <strong>{{ returnedBooking?.total_amount | number:'1.0-0' }} ₫</strong></p>
+    } @else if (checkingReturn) {
+      <p>Đang kiểm tra thanh toán và xác nhận ghế...</p>
+    } @else if (returnedBooking?.status === 'AWAITING_PAYMENT') {
+      @if (returnPaymentSucceeded) {
+        <p>Thanh toán đã được ghi nhận. Hệ thống đang chốt ghế; hãy kiểm tra lại sau ít phút.</p>
+      } @else {
+        <p>Ghế đang được giữ. Đơn chưa được xác nhận thanh toán.</p>
+        <button type="button" (click)="retryCheckout()">Tiếp tục thanh toán</button>
+      }
+      <button type="button" class="text-button" (click)="checkReturnedBooking()">Kiểm tra lại</button>
+    } @else if (returnedBooking?.status === 'EXPIRED' || returnedBooking?.status === 'CANCELLED') {
+      <p>Đơn đã hết hạn hoặc bị hủy. Ghế được trả lại để đặt chuyến khác.</p>
+    } @else if (returnedBooking?.status === 'REFUND_PENDING' || returnedBooking?.status === 'REFUNDED') {
+      <p>Thanh toán tới sau khi ghế hết hạn. Hệ thống đang xử lý hoàn tiền thử nghiệm.</p>
+    } @else if (returnBookingId && !token) {
+      <p>Đăng nhập để xem trạng thái đơn đã đặt.</p>
+      <button type="button" (click)="loginRequested.emit()">Đăng nhập</button>
+    }
+    @if (returnError) { <p role="alert">{{ returnError }}</p> }
+  </section>
+}
+
 <section class="search-panel" aria-label="Tìm chuyến xe">
   <div class="panel-title">
     <div>
@@ -233,12 +263,12 @@
           }
           <div class="total"><span>Tổng tạm tính</span><strong>{{ total | number:'1.0-0' }} ₫</strong></div>
           @if (!token) {
-            <p class="signin-note">Đăng nhập để giữ ghế và tiếp tục thanh toán.</p>
+            <p class="signin-note">Đăng nhập để đặt ghế và tiếp tục thanh toán.</p>
             <button type="button" (click)="loginRequested.emit()">Đăng nhập để đặt vé</button>
           } @else if (checkoutUrl) {
-            <a class="checkout-button" [href]="checkoutUrl" target="_blank" rel="noopener noreferrer">Mở thanh toán thử nghiệm →</a>
+            <a class="checkout-button" [href]="checkoutUrl">Tiếp tục thanh toán →</a>
           } @else {
-            <button type="button" (click)="book()" [disabled]="busy || !readyToBook">{{ busy ? 'Đang giữ ghế...' : 'Giữ ghế & tiếp tục' }}</button>
+            <button type="button" (click)="book()" [disabled]="busy || !readyToBook">{{ busy ? 'Đang đặt ghế...' : 'Đặt ghế' }}</button>
           }
           @if (bookingId) { <small class="order-id">Mã đơn #{{ bookingId }}</small> }
           <small>Đây là môi trường demo, thanh toán không sử dụng tiền thật.</small>

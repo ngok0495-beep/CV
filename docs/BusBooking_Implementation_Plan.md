@@ -42,6 +42,7 @@ Không giới hạn số tuần; tiến độ phụ thuộc vào kết quả ngh
 | Phase 18 | Trace continuity (post-V3) | Correlation across selected REST, gRPC and broker paths with end-to-end trace verification |
 | Phase 19 | Desktop web completion (post-V3) | Booking search, trip results, seat selection, sign-in dialog and Vietnamese display verified in a desktop browser; no deployment |
 | Phase 20 | One-hour session and booking scroll (post-V3) | Absolute one-hour Auth session; desktop booking scrolls to the selected trip and passenger section |
+| Phase 21 | Booking checkout handoff (post-V3) | One-click seat hold and local sandbox checkout; return status comes from Booking/Payment, with confirmed seats persisted by Trip |
 
 Ghi chú triển khai Phase 5: Booking phục vụ `GetPayableBooking` và `GetBookingSnapshot` qua gRPC V1 riêng trong mạng nội bộ. Payment xác thực snapshot trước checkout; Ticket đối chiếu vé sau khi nhận `booking.confirmed`. [Audit Phase 5](audits/phase-5.md) đã chốt sau khi [CI run 47451609153](https://github.com/ngok0495-beep/CV/actions/runs/47451609153) pass toàn bộ E2E, replay và fault recovery.
 
@@ -226,6 +227,8 @@ Phase 18 verified one selected Booking REST → Trip gRPC → Booking outbox →
 Phase 19 finalizes the desktop booking UI without changing service contracts or databases. The existing six local UI edits were reviewed and checked in a desktop browser; Angular now uses `vi-VN` formatting for prices and dates, and selected seats remain visibly selected on hover. The local build, four browser tests, a synthetic desktop booking flow and four-role dashboard checks passed. [CI run 49975881873](https://github.com/ngok0495-beep/CV/actions/runs/49975881873) passed the full regression on source commit `c6d744d`. See [Phase 19 audit](audits/phase-19.md). No deployment is part of this phase.
 
 Phase 20 sets the Auth access token and refresh family to an absolute one-hour deadline, including existing families by checking their original creation time. The Angular desktop page retains the token and original deadline in same-tab session storage so F5 can restore a validated account, clears the session at expiry or logout, and scrolls to the selected trip's seat and passenger section after loading seats. See [Phase 20 audit](audits/phase-20.md). No external deployment is part of this phase.
+
+Phase 21 completes the local desktop checkout handoff: **Đặt ghế** reserves seats and opens the existing hosted mock sandbox in the same tab; the sandbox returns to the booking page, which reads Booking/Payment state before reporting confirmation. The hold has a 10-minute maximum, and Trip persists `BOOKED` only after Payment succeeds and Booking commits the hold. This phase does not claim a live Stripe or VNPay integration; the demo has no provider test credentials or webhook delivery path. See [Phase 21 audit](audits/phase-21.md).
 
 ### .NET 10 cross-phase servicing (2026-12-10)
 

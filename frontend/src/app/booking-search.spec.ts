@@ -55,6 +55,7 @@ describe('BookingSearch', () => {
     await TestBed.configureTestingModule({ imports: [BookingSearch] }).compileComponents();
     const component = TestBed.createComponent(BookingSearch).componentInstance;
     component.token = 'synthetic-token';
+    const navigate = spyOn<any>(component, 'navigateTo').and.stub();
     await component.chooseTrip({ id: '7', origin_city: 'Đà Nẵng', destination_city: 'Huế',
       departure_time: new Date(Date.now() + 86400000).toISOString(), arrival_time: new Date(Date.now() + 90000000).toISOString(),
       base_price: '150000', available_seats: 1 });
@@ -65,5 +66,55 @@ describe('BookingSearch', () => {
     expect(JSON.stringify(sent)).toEqual(JSON.stringify({ trip_id: 7,
       seats: [{ seat_code: 'A1', passenger_name: 'Synthetic Passenger', passenger_phone: '0000000000' }] }));
     expect(component.checkoutUrl).toBe('/sandbox/checkout/99');
+    expect(navigate).toHaveBeenCalledWith(`${location.origin}/sandbox/checkout/99`);
+  });
+
+  it('shows confirmed seats from Booking after returning from checkout', async () => {
+    const originalUrl = location.pathname + location.search + location.hash;
+    history.replaceState(null, '', '?booking_id=99&payment=return');
+    try {
+      spyOn(window, 'fetch').and.callFake(async input => {
+        const body = String(input).includes('/bookings/99')
+          ? { id: '99', status: 'CONFIRMED', total_amount: '150000', seats: [{ seat_code: 'A1', passenger_name: 'Synthetic Passenger' }] }
+          : [];
+        return new Response(JSON.stringify(body), { status: 200 });
+      });
+      await TestBed.configureTestingModule({ imports: [BookingSearch] }).compileComponents();
+      const fixture = TestBed.createComponent(BookingSearch);
+      fixture.componentRef.setInput('token', 'synthetic-token');
+      fixture.detectChanges();
+      for (let attempt = 0; attempt < 50 && fixture.componentInstance.returnedBooking?.status !== 'CONFIRMED'; attempt++)
+        await new Promise(resolve => setTimeout(resolve, 20));
+      fixture.detectChanges();
+      const result = fixture.nativeElement.querySelector('.payment-result') as HTMLElement;
+      expect(result.textContent).toContain('Thanh toán thành công');
+      expect(result.textContent).toContain('A1');
+      expect(result.textContent).toContain('Tổng tiền');
+    } finally { history.replaceState(null, '', originalUrl); }
+  });
+
+  it('keeps an unpaid seat on hold and offers checkout again after return', async () => {
+    const originalUrl = location.pathname + location.search + location.hash;
+    history.replaceState(null, '', '?booking_id=100&payment=cancel');
+    try {
+      spyOn(window, 'fetch').and.callFake(async input => {
+        const path = String(input);
+        const body = path === '/bookings/100' ? { id: '100', status: 'AWAITING_PAYMENT' }
+          : path === '/bookings/100/checkout' ? { payment_id: '55', checkout_url: '/sandbox/checkout/test-token' }
+          : path === '/payments/55' ? { status: 'PENDING' } : [];
+        return new Response(JSON.stringify(body), { status: 200 });
+      });
+      await TestBed.configureTestingModule({ imports: [BookingSearch] }).compileComponents();
+      const fixture = TestBed.createComponent(BookingSearch);
+      const navigate = spyOn<any>(fixture.componentInstance, 'navigateTo').and.stub();
+      fixture.componentRef.setInput('token', 'synthetic-token');
+      fixture.detectChanges();
+      for (let attempt = 0; attempt < 50 && fixture.componentInstance.checkingReturn; attempt++)
+        await new Promise(resolve => setTimeout(resolve, 20));
+      fixture.detectChanges();
+      expect((fixture.nativeElement.querySelector('.payment-result') as HTMLElement).textContent).toContain('Tiếp tục thanh toán');
+      await fixture.componentInstance.retryCheckout();
+      expect(navigate).toHaveBeenCalledWith(`${location.origin}/sandbox/checkout/test-token`);
+    } finally { history.replaceState(null, '', originalUrl); }
   });
 });

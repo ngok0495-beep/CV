@@ -98,11 +98,18 @@ if (mode === 'late') {
   assert.equal(duplicate.checkout_url, checkout.checkout_url);
   assert.equal(checkout.currency, 'VND');
   assert.equal(Number(checkout.amount_vnd), Number(success.total_amount));
-  assert.equal((await call(checkout.checkout_url)).status, 200);
+  const checkoutPage = await call(checkout.checkout_url);
+  assert.equal(checkoutPage.status, 200);
+  assert.ok(checkoutPage.data.includes(`${checkout.checkout_url}/pay`));
   expect(await call(checkout.checkout_url + '/confirm', 'POST'), 200);
   expect(await call(checkout.checkout_url + '/confirm', 'POST'), 200);
+  const returnPage = await fetch(gateway + checkout.checkout_url + '/pay', { method: 'POST', redirect: 'manual' });
+  assert.equal(returnPage.status, 302);
+  assert.equal(returnPage.headers.get('location'), `/?booking_id=${success.id}&payment=return`);
   const confirmed = await pollBooking(success.id, token, 'CONFIRMED');
   assert.equal(confirmed.payment_id, checkout.payment_id);
+  const seatStates = expect(await call(`/trips/${tripId}/seats`), 200);
+  assert.equal(seatStates.find(seat => seat.seat_code === 'A3')?.status, 'BOOKED');
   const paid = expect(await call(`/payments/${checkout.payment_id}`, 'GET', undefined, token), 200);
   assert.equal(paid.status, 'SUCCEEDED');
   const duplicateEvent = { id: randomUUID(), payment_id: Number(checkout.payment_id),
