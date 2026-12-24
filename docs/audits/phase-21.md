@@ -17,7 +17,7 @@ Updated: 2026-12-24. Scope: local desktop booking web and existing mock payment 
 - [x] Local Compose rebuilt Payment, Gateway and Nginx without deleting volumes. `http://127.0.0.1:8080/` returned HTTP 200 and Nginx configuration validated.
 - [x] Synthetic Phase 4 flow passed twice locally, including the updated assertion that Trip persisted the paid seat as `BOOKED`. Booking `CONFIRMED` and Payment `SUCCEEDED` were observed; a second unpaid synthetic seat remained `HELD`.
 - [x] Local Nginx access log replaced a checkout token with `/sandbox/checkout/[redacted]`.
-- [ ] Full CI regression for this source commit.
+- [x] [CI run 51513201226](https://github.com/ngok0495-beep/CV/actions/runs/51513201226) passed the full .NET 10, Angular and Compose integration regression on source commit `15cca6a`, including the updated Phase 4 seat-state and redirect assertions.
 
 ## Limit
 
