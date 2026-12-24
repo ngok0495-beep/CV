@@ -39,7 +39,7 @@ public sealed class AuthSessions(NpgsqlDataSource dataSource, IConfiguration con
         await using var transaction = await connection.BeginTransactionAsync();
         await using var read = new NpgsqlCommand("""
             SELECT s.id, s.family_id, s.user_id, s.expires_at, s.used_at, s.revoked_at, u."IsActive",
-                   (SELECT MIN(created_at) FROM refresh_sessions WHERE family_id = s.family_id)
+                   (SELECT MIN(created_at) FROM refresh_sessions WHERE user_id = s.user_id AND family_id = s.family_id)
             FROM refresh_sessions s JOIN "AspNetUsers" u ON u."Id" = s.user_id
             WHERE s.token_hash = @hash FOR UPDATE OF s
             """, connection, transaction);
@@ -113,7 +113,7 @@ public sealed class AuthSessions(NpgsqlDataSource dataSource, IConfiguration con
         await using var command = dataSource.CreateCommand("""
             SELECT EXISTS(SELECT 1 FROM refresh_sessions
             WHERE user_id = @user AND family_id = @family AND revoked_at IS NULL AND expires_at > now())
-            AND (SELECT MIN(created_at) FROM refresh_sessions WHERE family_id = @family) > now() - interval '1 hour'
+            AND (SELECT MIN(created_at) FROM refresh_sessions WHERE user_id = @user AND family_id = @family) > now() - interval '1 hour'
             """);
         command.Parameters.AddWithValue("user", userId);
         command.Parameters.AddWithValue("family", family);
