@@ -8,6 +8,7 @@ using Bus.Api;
 using BusBooking.Contracts.Booking.V1;
 using Grpc.Core;
 using Npgsql;
+using Stripe;
 
 public static class PaymentEndpoints
 {
@@ -38,6 +39,7 @@ public static class PaymentEndpoints
         app.MapPost("/internal/checkouts", CreateCheckout);
         app.MapPost("/internal/refunds", Refund);
         app.MapPost("/payments/webhooks/mock", Webhook);
+        app.MapPost("/payments/webhooks/stripe", StripeWebhook);
         app.MapGet("/sandbox/checkout/{token}", CheckoutPage);
         app.MapPost("/sandbox/checkout/{token}/confirm", ConfirmSandbox);
         app.MapPost("/sandbox/checkout/{token}/pay", PaySandbox);
@@ -45,7 +47,7 @@ public static class PaymentEndpoints
     }
 
     private static async Task<IResult> CreateCheckout(HttpRequest request, CheckoutRequest input, NpgsqlDataSource db,
-        BookingQuery.BookingQueryClient booking)
+        BookingQuery.BookingQueryClient booking, StripeTestProvider stripe)
     {
         if (!ApiHost.Authorized(request)) return Results.Unauthorized();
         if (input.BookingId < 1 || input.ActorId < 1 || input.AmountVnd <= 0
@@ -70,19 +72,21 @@ public static class PaymentEndpoints
             || verifiedExpiry != input.HoldExpiresAt.ToUniversalTime())
             return Results.Conflict(new { error = "Checkout amount or hold expiry changed" });
         var token = Token(input.BookingId);
+        var method = stripe.Enabled ? "STRIPE_TEST" : "MOCK_HOSTED";
         await using var connection = await db.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
         await using var command = new NpgsqlCommand("""
             INSERT INTO payments(booking_id,actor_id,amount,method,status,currency,checkout_expires_at,checkout_token_hash)
-            VALUES (@booking,@actor,@amount,'MOCK_HOSTED','PENDING','VND',@expires,@hash)
+            VALUES (@booking,@actor,@amount,@method,'PENDING','VND',@expires,@hash)
             ON CONFLICT (booking_id) DO UPDATE SET booking_id=EXCLUDED.booking_id
-            RETURNING id,actor_id,amount,status,checkout_expires_at
+            RETURNING id,actor_id,amount,status,checkout_expires_at,method,stripe_checkout_url
             """, connection, transaction);
         command.Parameters.AddWithValue("booking", input.BookingId);
         command.Parameters.AddWithValue("actor", input.ActorId);
         command.Parameters.AddWithValue("amount", input.AmountVnd);
         command.Parameters.AddWithValue("expires", input.HoldExpiresAt);
         command.Parameters.AddWithValue("hash", Sha(token));
+        command.Parameters.AddWithValue("method", method);
         await using var reader = await command.ExecuteReaderAsync();
         await reader.ReadAsync();
         var id = reader.GetInt64(0);
@@ -90,10 +94,42 @@ public static class PaymentEndpoints
         var amount = reader.GetDecimal(2);
         var status = reader.GetString(3);
         var expires = reader.GetDateTime(4);
+        var storedMethod = reader.GetString(5);
+        var stripeUrl = reader.IsDBNull(6) ? null : reader.GetString(6);
         await reader.DisposeAsync();
-        if (actor != input.ActorId || amount != input.AmountVnd || expires != input.HoldExpiresAt)
+        if (actor != input.ActorId || amount != input.AmountVnd || expires != input.HoldExpiresAt || storedMethod != method)
             return Results.Conflict(new { error = "Checkout identity or amount changed" });
         await transaction.CommitAsync();
+        if (stripe.Enabled)
+        {
+            if (stripeUrl is null)
+            {
+                if (expires.AddMinutes(-5) <= DateTime.UtcNow.AddMinutes(30))
+                    return Results.Conflict(new { error = "Seat hold is too close to Stripe checkout expiry" });
+                Stripe.Checkout.Session session;
+                try { session = await stripe.CreateSessionAsync(id, input.BookingId, amount, expires, request.HttpContext.RequestAborted); }
+                catch (StripeException) { return Results.StatusCode(503); }
+                catch (InvalidOperationException) { return Results.StatusCode(503); }
+                catch (HttpRequestException) { return Results.StatusCode(503); }
+                await using var save = db.CreateCommand("""
+                    UPDATE payments SET stripe_session_id=@session,stripe_checkout_url=@url
+                    WHERE id=@id AND stripe_session_id IS NULL RETURNING stripe_checkout_url
+                    """);
+                save.Parameters.AddWithValue("id", id);
+                save.Parameters.AddWithValue("session", session.Id);
+                save.Parameters.AddWithValue("url", session.Url!);
+                stripeUrl = await save.ExecuteScalarAsync() as string;
+                if (stripeUrl is null)
+                {
+                    await using var existing = db.CreateCommand("SELECT stripe_checkout_url FROM payments WHERE id=@id");
+                    existing.Parameters.AddWithValue("id", id);
+                    stripeUrl = await existing.ExecuteScalarAsync() as string;
+                }
+                if (stripeUrl is null) return Results.StatusCode(503);
+            }
+            return Results.Ok(new { payment_id = id.ToString(CultureInfo.InvariantCulture), status,
+                checkout_url = stripeUrl, amount_vnd = amount, currency = "VND", expires_at = expires });
+        }
         return Results.Ok(new { payment_id = id.ToString(CultureInfo.InvariantCulture), status,
             checkout_url = $"/sandbox/checkout/{token}", amount_vnd = amount, currency = "VND", expires_at = expires });
     }
@@ -101,7 +137,7 @@ public static class PaymentEndpoints
     private static async Task<IResult> CheckoutPage(string token, NpgsqlDataSource db)
     {
         var payment = await LookupToken(db, token);
-        if (payment is null) return Results.NotFound();
+        if (payment is null || payment.Value.Method != "MOCK_HOSTED") return Results.NotFound();
         if (payment.Value.Expires <= DateTime.UtcNow || payment.Value.Status != "PENDING")
             return Results.Conflict(new { error = "Checkout is no longer available" });
         var html = $$"""
@@ -127,7 +163,7 @@ public static class PaymentEndpoints
     private static async Task<IResult> PaySandbox(string token, NpgsqlDataSource db)
     {
         var payment = await LookupToken(db, token);
-        if (payment is null) return Results.NotFound();
+        if (payment is null || payment.Value.Method != "MOCK_HOSTED") return Results.NotFound();
         var result = await ConfirmSandbox(token, db);
         return result is IStatusCodeHttpResult { StatusCode: 200 }
             ? Results.Redirect($"/?booking_id={payment.Value.BookingId}&payment=return")
@@ -137,7 +173,7 @@ public static class PaymentEndpoints
     private static async Task<IResult> ConfirmSandbox(string token, NpgsqlDataSource db)
     {
         var payment = await LookupToken(db, token);
-        if (payment is null) return Results.NotFound();
+        if (payment is null || payment.Value.Method != "MOCK_HOSTED") return Results.NotFound();
         if (payment.Value.Expires <= DateTime.UtcNow && payment.Value.Status == "PENDING")
             return Results.Conflict(new { error = "Checkout expired" });
         if (payment.Value.Status is "SUCCEEDED" or "REFUND_PENDING" or "REFUNDED")
@@ -145,7 +181,7 @@ public static class PaymentEndpoints
         if (payment.Value.Status != "PENDING") return Results.Conflict(new { error = "Payment is closed" });
         var evt = new ProviderEvent(Guid.NewGuid(), payment.Value.Id, $"mock-{payment.Value.Id}",
             payment.Value.Amount, "VND", "SUCCEEDED");
-        return await ApplyEvent(db, evt);
+        return await ApplyEvent(db, evt, "MOCK_HOSTED");
     }
 
     private static async Task<IResult> Webhook(HttpRequest request, NpgsqlDataSource db)
@@ -168,17 +204,73 @@ public static class PaymentEndpoints
         ProviderEvent? evt;
         try { evt = JsonSerializer.Deserialize<ProviderEvent>(body); }
         catch (JsonException) { return Results.BadRequest(); }
-        return evt is null ? Results.BadRequest() : await ApplyEvent(db, evt);
+        return evt is null ? Results.BadRequest() : await ApplyEvent(db, evt, "MOCK_HOSTED");
     }
 
-    private static async Task<IResult> ApplyEvent(NpgsqlDataSource db, ProviderEvent evt)
+    private static async Task<IResult> StripeWebhook(HttpRequest request, NpgsqlDataSource db, StripeTestProvider stripe)
+    {
+        if (!stripe.Enabled) return Results.NotFound();
+        if (request.ContentLength is > 65536) return Results.StatusCode(413);
+        using var memory = new MemoryStream();
+        await request.Body.CopyToAsync(memory, request.HttpContext.RequestAborted);
+        if (memory.Length is < 2 or > 65536) return Results.BadRequest();
+        var raw = Encoding.UTF8.GetString(memory.ToArray());
+        if (!stripe.VerifyWebhook(raw, request.Headers["Stripe-Signature"].ToString())) return Results.Unauthorized();
+
+        try
+        {
+            using var document = JsonDocument.Parse(raw);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("livemode", out var live) || live.ValueKind != JsonValueKind.False
+                || !root.TryGetProperty("id", out var eventId) || eventId.GetString() is not { Length: > 3 } providerId
+                || !root.TryGetProperty("type", out var type)) return Results.BadRequest();
+            var eventType = type.GetString();
+            var status = eventType switch
+            {
+                "checkout.session.completed" or "checkout.session.async_payment_succeeded" => "SUCCEEDED",
+                "checkout.session.async_payment_failed" or "checkout.session.expired" => "FAILED",
+                _ => null
+            };
+            if (status is null) return Results.Ok(new { ignored = true });
+            var session = root.GetProperty("data").GetProperty("object");
+            var sessionId = session.GetProperty("id").GetString();
+            if (sessionId is null || !sessionId.StartsWith("cs_test_", StringComparison.Ordinal)) return Results.BadRequest();
+            if (eventType == "checkout.session.completed"
+                && session.GetProperty("payment_status").GetString() != "paid")
+                return Results.Ok(new { pending = true });
+            var currency = session.GetProperty("currency").GetString();
+            var amount = session.GetProperty("amount_total").GetInt64();
+            var bookingRef = session.GetProperty("client_reference_id").GetString();
+            var metadata = session.GetProperty("metadata");
+            if (!long.TryParse(metadata.GetProperty("payment_id").GetString(), out var paymentId)
+                || !long.TryParse(metadata.GetProperty("booking_id").GetString(), out var bookingId)
+                || bookingId.ToString(CultureInfo.InvariantCulture) != bookingRef
+                || !string.Equals(currency, "vnd", StringComparison.OrdinalIgnoreCase)) return Results.BadRequest();
+            await using var command = db.CreateCommand("SELECT booking_id,amount FROM payments WHERE id=@id AND stripe_session_id=@session AND method='STRIPE_TEST'");
+            command.Parameters.AddWithValue("id", paymentId);
+            command.Parameters.AddWithValue("session", sessionId);
+            await using var reader = await command.ExecuteReaderAsync();
+            if (!await reader.ReadAsync()) return Results.StatusCode(503); // Session write may still be in flight; Stripe retries.
+            var storedBooking = reader.GetInt64(0);
+            var storedAmount = reader.GetDecimal(1);
+            if (storedBooking != bookingId || storedAmount != amount) return Results.Conflict();
+            var eventGuid = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(providerId)).AsSpan(0, 16));
+            return await ApplyEvent(db, new ProviderEvent(eventGuid, paymentId, sessionId, amount, "VND", status), "STRIPE_TEST");
+        }
+        catch (JsonException) { return Results.BadRequest(); }
+        catch (KeyNotFoundException) { return Results.BadRequest(); }
+        catch (InvalidOperationException) { return Results.BadRequest(); }
+        catch (FormatException) { return Results.BadRequest(); }
+    }
+
+    private static async Task<IResult> ApplyEvent(NpgsqlDataSource db, ProviderEvent evt, string expectedMethod)
     {
         if (evt.Id == Guid.Empty || evt.PaymentId < 1 || string.IsNullOrWhiteSpace(evt.TransactionRef)
             || evt.TransactionRef.Length > 200 || evt.Status is not ("SUCCEEDED" or "FAILED")
             || evt.Currency != "VND" || evt.AmountVnd <= 0) return Results.BadRequest();
         await using var connection = await db.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
-        await using var select = new NpgsqlCommand("SELECT booking_id,amount,status,transaction_ref FROM payments WHERE id=@id FOR UPDATE", connection, transaction);
+        await using var select = new NpgsqlCommand("SELECT booking_id,amount,status,transaction_ref,method FROM payments WHERE id=@id FOR UPDATE", connection, transaction);
         select.Parameters.AddWithValue("id", evt.PaymentId);
         await using var reader = await select.ExecuteReaderAsync();
         if (!await reader.ReadAsync()) return Results.NotFound();
@@ -186,8 +278,9 @@ public static class PaymentEndpoints
         var amount = reader.GetDecimal(1);
         var current = reader.GetString(2);
         var currentRef = reader.IsDBNull(3) ? null : reader.GetString(3);
+        var method = reader.GetString(4);
         await reader.DisposeAsync();
-        if (amount != evt.AmountVnd || currentRef is not null && currentRef != evt.TransactionRef)
+        if (method != expectedMethod || amount != evt.AmountVnd || currentRef is not null && currentRef != evt.TransactionRef)
             return Results.Conflict(new { error = "Payment amount or transaction mismatch" });
         await using var eventInsert = new NpgsqlCommand("""
             INSERT INTO provider_events(id,payment_id,transaction_ref,status,amount,currency)
@@ -220,7 +313,7 @@ public static class PaymentEndpoints
             await transaction.CommitAsync();
             return Results.Ok(new { accepted = true, duplicate = true });
         }
-        if (current == "PENDING")
+        if (current == "PENDING" || current == "FAILED" && evt.Status == "SUCCEEDED")
         {
             await using var update = new NpgsqlCommand("""
                 UPDATE payments SET status=@status,transaction_ref=@reference,paid_at=CASE WHEN @status='SUCCEEDED' THEN now() ELSE NULL END
@@ -237,24 +330,38 @@ public static class PaymentEndpoints
         return Results.Ok(new { accepted = true, booking_id = bookingId.ToString(CultureInfo.InvariantCulture) });
     }
 
-    private static async Task<IResult> Refund(HttpRequest request, RefundRequest input, NpgsqlDataSource db)
+    private static async Task<IResult> Refund(HttpRequest request, RefundRequest input, NpgsqlDataSource db, StripeTestProvider stripe)
     {
         if (!ApiHost.Authorized(request)) return Results.Unauthorized();
         if (input.PaymentId < 1 || input.BookingId < 1 || input.OperationId == Guid.Empty
             || string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 200) return Results.BadRequest();
         await using var connection = await db.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
-        await using var select = new NpgsqlCommand("SELECT booking_id,amount,status FROM payments WHERE id=@id FOR UPDATE", connection, transaction);
+        await using var select = new NpgsqlCommand("SELECT booking_id,amount,status,method,stripe_session_id FROM payments WHERE id=@id FOR UPDATE", connection, transaction);
         select.Parameters.AddWithValue("id", input.PaymentId);
         await using var reader = await select.ExecuteReaderAsync();
         if (!await reader.ReadAsync()) return Results.NotFound();
         var bookingId = reader.GetInt64(0);
         var amount = reader.GetDecimal(1);
         var status = reader.GetString(2);
+        var method = reader.GetString(3);
+        var stripeSession = reader.IsDBNull(4) ? null : reader.GetString(4);
         await reader.DisposeAsync();
         if (bookingId != input.BookingId) return Results.Conflict();
         if (status is not ("SUCCEEDED" or "REFUND_PENDING" or "REFUNDED")) return Results.Conflict();
         if (status == "REFUNDED") return Results.Ok(new { status = "REFUNDED" });
+        if (method == "STRIPE_TEST")
+        {
+            if (stripeSession is null || !stripe.Enabled) return Results.StatusCode(503);
+            try
+            {
+                if (!await stripe.RefundAsync(stripeSession, input.OperationId, request.HttpContext.RequestAborted))
+                    return Results.StatusCode(503);
+            }
+            catch (StripeException) { return Results.StatusCode(503); }
+            catch (InvalidOperationException) { return Results.StatusCode(503); }
+            catch (HttpRequestException) { return Results.StatusCode(503); }
+        }
         await using var insert = new NpgsqlCommand("""
             INSERT INTO refunds(payment_id,amount,reason,status,operation_id)
             VALUES (@payment,@amount,@reason,'SUCCEEDED',@operation)
@@ -288,13 +395,13 @@ public static class PaymentEndpoints
         return Results.Ok(rows[0]);
     }
 
-    private static async Task<(long Id, long BookingId, decimal Amount, DateTime Expires, string Status)?> LookupToken(NpgsqlDataSource db, string token)
+    private static async Task<(long Id, long BookingId, decimal Amount, DateTime Expires, string Status, string Method)?> LookupToken(NpgsqlDataSource db, string token)
     {
         if (token.Length != 64 || !token.All(Uri.IsHexDigit)) return null;
-        await using var command = db.CreateCommand("SELECT id,booking_id,amount,checkout_expires_at,status FROM payments WHERE checkout_token_hash=@hash");
+        await using var command = db.CreateCommand("SELECT id,booking_id,amount,checkout_expires_at,status,method FROM payments WHERE checkout_token_hash=@hash");
         command.Parameters.AddWithValue("hash", Sha(token));
         await using var reader = await command.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? (reader.GetInt64(0), reader.GetInt64(1), reader.GetDecimal(2), reader.GetDateTime(3), reader.GetString(4)) : null;
+        return await reader.ReadAsync() ? (reader.GetInt64(0), reader.GetInt64(1), reader.GetDecimal(2), reader.GetDateTime(3), reader.GetString(4), reader.GetString(5)) : null;
     }
 
     private static string Token(long bookingId) => Convert.ToHexString(HMACSHA256.HashData(

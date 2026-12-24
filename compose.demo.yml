@@ -279,6 +279,9 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       MOCK_PAYMENT_SECRET: ${MOCK_PAYMENT_SECRET:?Set MOCK_PAYMENT_SECRET}
+      STRIPE_TEST_SECRET_KEY: ${STRIPE_TEST_SECRET_KEY:-}
+      STRIPE_TEST_WEBHOOK_SECRET: ${STRIPE_TEST_WEBHOOK_SECRET:-}
+      STRIPE_RETURN_BASE_URL: ${STRIPE_RETURN_BASE_URL:-}
       AUTH_SERVICE_URL: http://auth-api:3000
       BOOKING_GRPC_URL: http://booking-api:50053
       OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://notification-api:3000/internal/events

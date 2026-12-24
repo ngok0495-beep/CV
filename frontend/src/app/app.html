@@ -175,7 +175,7 @@
         <label>Tên hành khách<input name="passengerName" [(ngModel)]="passengerName" required></label>
         <label>Điện thoại<input name="passengerPhone" [(ngModel)]="passengerPhone" required></label>
         <button type="submit" [disabled]="busy || !employeeTripId">Giữ ghế và tạo thanh toán</button></form>
-      @if (checkoutUrl) { <p><a [href]="checkoutUrl" target="_blank" rel="noopener noreferrer">Mở trang thanh toán sandbox</a></p> }
+      @if (checkoutUrl) { <p><a [href]="checkoutUrl" target="_blank" rel="noopener noreferrer">Mở trang thanh toán thử nghiệm</a></p> }
       @if (employeeTripId) {
         <section class="tracking"><h3>Vị trí mô phỏng · Simulation</h3>
           <p class="hint">{{ trackingStatus }}. Vị trí và ETA chỉ là dữ liệu demo.</p>

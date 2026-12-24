@@ -400,7 +400,7 @@ export class App implements OnInit, OnDestroy {
       const checkout = await this.api(`/employee/bookings/${booking.id}/checkout`, 'POST') as { checkout_url: string };
       this.checkoutUrl = checkout.checkout_url;
       await this.refresh();
-      this.message = 'Đã giữ ghế. Mở trang thanh toán sandbox để xác nhận.';
+      this.message = 'Đã giữ ghế. Mở trang thanh toán thử nghiệm để xác nhận.';
     });
   }
 

@@ -15,6 +15,23 @@ async function call(path, method = 'GET', body, token, headers = {}) {
   return { status: response.status, data: contentType.includes('json') ? await response.json() : await response.text() };
 }
 function expect(result, status) { assert.equal(result.status, status, JSON.stringify(result.data)); return result.data; }
+async function checkout(id, token) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let result;
+    try {
+      const response = await fetch(gateway + `/bookings/${id}/checkout`, {
+        method: 'POST', headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000),
+      });
+      result = { status: response.status, data: await response.json().catch(() => null) };
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || attempt === 2) throw error;
+      await new Promise(resolve => setTimeout(resolve, 500));
+      continue;
+    }
+    if (![502, 503, 504].includes(result.status) || attempt === 2) return expect(result, 200);
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+}
 async function signedWebhook(event, valid = true) {
   const body = JSON.stringify(event);
   const stamp = Math.floor(Date.now() / 1000);
@@ -92,28 +109,28 @@ if (mode === 'late') {
     { 'Idempotency-Key': randomUUID() }), 201);
   assert.equal(success.status, 'AWAITING_PAYMENT');
   assert.equal((await call(`/bookings/${success.id}/checkout`, 'POST')).status, 401);
-  const checkout = expect(await call(`/bookings/${success.id}/checkout`, 'POST', undefined, token), 200);
-  const duplicate = expect(await call(`/bookings/${success.id}/checkout`, 'POST', undefined, token), 200);
-  assert.equal(duplicate.payment_id, checkout.payment_id);
-  assert.equal(duplicate.checkout_url, checkout.checkout_url);
-  assert.equal(checkout.currency, 'VND');
-  assert.equal(Number(checkout.amount_vnd), Number(success.total_amount));
-  const checkoutPage = await call(checkout.checkout_url);
+  const checkoutResult = await checkout(success.id, token);
+  const duplicate = await checkout(success.id, token);
+  assert.equal(duplicate.payment_id, checkoutResult.payment_id);
+  assert.equal(duplicate.checkout_url, checkoutResult.checkout_url);
+  assert.equal(checkoutResult.currency, 'VND');
+  assert.equal(Number(checkoutResult.amount_vnd), Number(success.total_amount));
+  const checkoutPage = await call(checkoutResult.checkout_url);
   assert.equal(checkoutPage.status, 200);
-  assert.ok(checkoutPage.data.includes(`${checkout.checkout_url}/pay`));
-  expect(await call(checkout.checkout_url + '/confirm', 'POST'), 200);
-  expect(await call(checkout.checkout_url + '/confirm', 'POST'), 200);
-  const returnPage = await fetch(gateway + checkout.checkout_url + '/pay', { method: 'POST', redirect: 'manual' });
+  assert.ok(checkoutPage.data.includes(`${checkoutResult.checkout_url}/pay`));
+  expect(await call(checkoutResult.checkout_url + '/confirm', 'POST'), 200);
+  expect(await call(checkoutResult.checkout_url + '/confirm', 'POST'), 200);
+  const returnPage = await fetch(gateway + checkoutResult.checkout_url + '/pay', { method: 'POST', redirect: 'manual' });
   assert.equal(returnPage.status, 302);
   assert.equal(returnPage.headers.get('location'), `/?booking_id=${success.id}&payment=return`);
   const confirmed = await pollBooking(success.id, token, 'CONFIRMED');
-  assert.equal(confirmed.payment_id, checkout.payment_id);
+  assert.equal(confirmed.payment_id, checkoutResult.payment_id);
   const seatStates = expect(await call(`/trips/${tripId}/seats`), 200);
   assert.equal(seatStates.find(seat => seat.seat_code === 'A3')?.status, 'BOOKED');
-  const paid = expect(await call(`/payments/${checkout.payment_id}`, 'GET', undefined, token), 200);
+  const paid = expect(await call(`/payments/${checkoutResult.payment_id}`, 'GET', undefined, token), 200);
   assert.equal(paid.status, 'SUCCEEDED');
-  const duplicateEvent = { id: randomUUID(), payment_id: Number(checkout.payment_id),
-    transaction_ref: `mock-${checkout.payment_id}`, amount_vnd: Number(checkout.amount_vnd),
+  const duplicateEvent = { id: randomUUID(), payment_id: Number(checkoutResult.payment_id),
+    transaction_ref: `mock-${checkoutResult.payment_id}`, amount_vnd: Number(checkoutResult.amount_vnd),
     currency: 'VND', status: 'SUCCEEDED' };
   assert.equal((await signedWebhook(duplicateEvent, false)).status, 401);
   expect(await signedWebhook(duplicateEvent), 200);
@@ -122,7 +139,9 @@ if (mode === 'late') {
   const late = expect(await call('/bookings', 'POST', seat('A4'), token,
     { 'Idempotency-Key': randomUUID() }), 201);
   assert.equal(late.status, 'AWAITING_PAYMENT');
-  const lateCheckout = expect(await call(`/bookings/${late.id}/checkout`, 'POST', undefined, token), 200);
+  assert.ok(Date.parse(late.hold_expires_at) - Date.now() > 35 * 60_000,
+    'New seat hold must allow the minimum Stripe Checkout lifetime and webhook margin');
+  const lateCheckout = await checkout(late.id, token);
   console.log(`Phase 4 hosted sandbox, ownership, idempotent checkout, signed webhook and seat commit passed.`);
   console.log(`PHASE4_TRIP_ID=${tripId}`);
   console.log(`PHASE4_LATE_BOOKING_ID=${late.id}`);

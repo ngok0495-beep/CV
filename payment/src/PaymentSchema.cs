@@ -10,10 +10,13 @@ public static class PaymentSchema
             ALTER TABLE payments ADD COLUMN IF NOT EXISTS currency VARCHAR(3) NOT NULL DEFAULT 'VND';
             ALTER TABLE payments ADD COLUMN IF NOT EXISTS checkout_expires_at TIMESTAMPTZ;
             ALTER TABLE payments ADD COLUMN IF NOT EXISTS checkout_token_hash CHAR(64);
+            ALTER TABLE payments ADD COLUMN IF NOT EXISTS stripe_session_id VARCHAR(200);
+            ALTER TABLE payments ADD COLUMN IF NOT EXISTS stripe_checkout_url TEXT;
             ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_status_check;
             ALTER TABLE payments ADD CONSTRAINT payments_status_check CHECK (status IN ('PENDING','SUCCEEDED','FAILED','REFUND_PENDING','REFUNDED'));
             CREATE UNIQUE INDEX IF NOT EXISTS payments_booking_unique ON payments(booking_id);
             CREATE UNIQUE INDEX IF NOT EXISTS payments_checkout_token_unique ON payments(checkout_token_hash) WHERE checkout_token_hash IS NOT NULL;
+            CREATE UNIQUE INDEX IF NOT EXISTS payments_stripe_session_unique ON payments(stripe_session_id) WHERE stripe_session_id IS NOT NULL;
             CREATE TABLE IF NOT EXISTS provider_events (
                 id UUID PRIMARY KEY, payment_id BIGINT NOT NULL REFERENCES payments(id),
                 transaction_ref VARCHAR(200) NOT NULL, status VARCHAR(20) NOT NULL,

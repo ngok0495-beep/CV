@@ -7,7 +7,7 @@ using Npgsql;
 
 public sealed class SeatReservationGrpcService(NpgsqlDataSource db) : SeatReservation.SeatReservationBase
 {
-    private static readonly TimeSpan HoldTtl = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan HoldTtl = TimeSpan.FromMinutes(40);
 
     public override async Task<HoldReply> HoldSeats(HoldSeatsRequest request, ServerCallContext context)
     {

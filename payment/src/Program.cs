@@ -6,6 +6,7 @@ using Npgsql;
 var app = ApiHost.Create(args, "payment", enableBearer: true, configureBuilder: builder =>
 {
     BrokerTransport.Add(builder.Services, "payment", consume: false);
+    builder.Services.AddSingleton<StripeTestProvider>();
     builder.Services.AddGrpcClient<BookingQuery.BookingQueryClient>(options => options.Address = new Uri(
         Environment.GetEnvironmentVariable("BOOKING_GRPC_URL")
         ?? throw new InvalidOperationException("BOOKING_GRPC_URL is required")));
