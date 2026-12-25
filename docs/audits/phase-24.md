@@ -18,6 +18,7 @@ Date: 2026-12-25. Local web: `http://127.0.0.1:8080/`. No deployment.
 - Angular build successful; 10 browser tests passed.
 - Rebuilt and ran Auth, User, Trip, Gateway and Nginx in local Docker Compose without replacing data volumes.
 - `scripts/integration-phase24.mjs`: synthetic account updated profile, rejected oversized address and wrong email-change password, changed email with a Mailpit code, rejected the old login and accepted the new one.
+- CI now runs `scripts/integration-phase24.mjs` after the Phase 1 Auth/User contract test.
 - `scripts/integration-phase3.mjs`: 100 requests competing for one synthetic seat produced exactly one successful hold. Redis command stats recorded `SET` and conditional Lua releases.
 
 ## Local Stripe test checkout

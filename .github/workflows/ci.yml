@@ -92,6 +92,11 @@ jobs:
             --mount "type=bind,src=$PWD/scripts/integration-phase1.mjs,dst=/check.mjs,readonly" \
             node:22-alpine node /check.mjs
           test "$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d auth_db -Atc 'SELECT bool_and(length(token_hash)=64) FROM email_tokens')" = t
+      - name: Test Phase 24 profile and verified email change
+        run: |
+          docker run --rm --network phase0_ci_backend \
+            --mount "type=bind,src=$PWD/scripts/integration-phase24.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
       - name: Test account provisioning through User and broker outage
         shell: bash
         run: |
