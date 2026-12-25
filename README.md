@@ -23,7 +23,7 @@ $projectRoot = (Resolve-Path .).Path
 docker run --rm --mount "type=bind,src=$projectRoot,dst=/src" --workdir /src mcr.microsoft.com/dotnet/sdk:10.0.405 dotnet build BusBooking.sln -c Release
 ```
 
-Chạy `node scripts/check-dotnet10.mjs` để xác nhận 21 project, 18 Dockerfile .NET và CI cùng dùng .NET 10; chạy `dotnet build BusBooking.sln` khi SDK 10.0.405 đã có trên máy. Các service dùng NuGet packages Npgsql, MailKit và ASP.NET Core Identity.
+Chạy `node scripts/check-dotnet10.mjs` để xác nhận 23 project, 20 Dockerfile .NET và CI cùng dùng .NET 10; chạy `dotnet build BusBooking.sln` khi SDK 10.0.405 đã có trên máy. Các service dùng NuGet packages Npgsql, MailKit và ASP.NET Core Identity. Xem [audit Phase 24](docs/audits/phase-24.md) về hồ sơ User, khóa ghế Redis và thiết lập Stripe test cục bộ.
 
 Nếu máy không truy cập được NuGet nhưng đã có gói trong cache cục bộ, chạy trong PowerShell:
 
