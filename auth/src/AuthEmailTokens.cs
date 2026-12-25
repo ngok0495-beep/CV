@@ -13,13 +13,14 @@ namespace Auth;
 
 public sealed class AuthEmailTokens(NpgsqlDataSource dataSource, IConfiguration config, ILogger<AuthEmailTokens> logger)
 {
-    public async Task SendAsync(ApplicationUser user, string purpose)
+    public async Task SendAsync(ApplicationUser user, string purpose, string? recipient = null)
     {
-        if (purpose is not ("verify" or "reset")) throw new ArgumentOutOfRangeException(nameof(purpose));
+        if (purpose is not ("verify" or "reset" or "change_email")) throw new ArgumentOutOfRangeException(nameof(purpose));
+        if (purpose == "change_email" && string.IsNullOrWhiteSpace(recipient)) throw new ArgumentException("New email required", nameof(recipient));
         var token = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(48));
         await using (var command = dataSource.CreateCommand("""
-            INSERT INTO email_tokens(id, user_id, purpose, token_hash, expires_at)
-            VALUES (@id, @user, @purpose, @hash, now() + @lifetime)
+            INSERT INTO email_tokens(id, user_id, purpose, token_hash, expires_at, pending_email)
+            VALUES (@id, @user, @purpose, @hash, now() + @lifetime, @pending)
             """))
         {
             command.Parameters.AddWithValue("id", Guid.NewGuid());
@@ -27,6 +28,7 @@ public sealed class AuthEmailTokens(NpgsqlDataSource dataSource, IConfiguration 
             command.Parameters.AddWithValue("purpose", purpose);
             command.Parameters.AddWithValue("hash", AuthSessions.Hash(token));
             command.Parameters.AddWithValue("lifetime", purpose == "verify" ? TimeSpan.FromHours(24) : TimeSpan.FromMinutes(30));
+            command.Parameters.Add(new NpgsqlParameter("pending", NpgsqlTypes.NpgsqlDbType.Varchar) { Value = (object?)recipient ?? DBNull.Value });
             await command.ExecuteNonQueryAsync();
         }
         var host = config["SMTP_HOST"];
@@ -38,13 +40,16 @@ public sealed class AuthEmailTokens(NpgsqlDataSource dataSource, IConfiguration 
         }
         var message = new MimeMessage();
         message.From.Add(MailboxAddress.Parse(from));
-        message.To.Add(MailboxAddress.Parse(user.Email!));
-        message.Subject = purpose == "verify" ? "Verify your BusBooking email" : "Reset your BusBooking password";
+        message.To.Add(MailboxAddress.Parse(recipient ?? user.Email!));
+        message.Subject = purpose switch { "verify" => "Verify your BusBooking email", "change_email" => "Confirm your new BusBooking email", _ => "Reset your BusBooking password" };
         message.Body = new TextPart("plain")
         {
-            Text = purpose == "verify"
-                ? $"Your one-time email verification token (valid for 24 hours): {token}"
-                : $"Your one-time password reset token (valid for 30 minutes): {token}"
+            Text = purpose switch
+            {
+                "verify" => $"Your one-time email verification token (valid for 24 hours): {token}",
+                "change_email" => $"Your one-time email change token (valid for 30 minutes): {token}",
+                _ => $"Your one-time password reset token (valid for 30 minutes): {token}"
+            }
         };
         try
         {

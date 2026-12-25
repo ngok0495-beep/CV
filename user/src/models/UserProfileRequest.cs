@@ -11,4 +11,5 @@ public sealed record UserProfileRequest(
 
 public sealed record UserProfileUpdateRequest(
     string? Phone,
+    string? Address,
     [property: JsonPropertyName("full_name")] string? FullName);

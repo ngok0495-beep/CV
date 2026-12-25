@@ -11,6 +11,7 @@ type EmployeeTrip = { id: string; origin_city: string; destination_city: string;
 type Shift = { id: string; starts_at: string; ends_at: string; status: string };
 type CounterBooking = { id: string; trip_id: string; status: string; total_amount: string };
 type UserTicket = { id: string; trip_id: string; seat_code: string; status: string };
+type UserProfile = { email: string; full_name: string; phone: string | null; address: string | null };
 type TrackingAction = { actor_id: number; actor_role: string; action: string; created_at: string };
 type RevenueRow = { currency: string; gross_amount: string; refunded_amount: string; net_amount: string; };
 type TripReportRow = { trip_id: string; operator_id: string; booking_count: string; confirmed_count: string;
@@ -50,6 +51,16 @@ export class App implements OnInit, OnDestroy {
   employeeShifts: Shift[] = [];
   counterBookings: CounterBooking[] = [];
   userTickets: UserTicket[] = [];
+  userProfile: UserProfile | null = null;
+  profileName = '';
+  profilePhone = '';
+  profileAddress = '';
+  profileEmail = '';
+  emailPassword = '';
+  emailCode = '';
+  emailChangePending = false;
+  profileNotice = '';
+  profileError = '';
   userTripId = 0;
   adminTripId = 0;
   adminActions: TrackingAction[] = [];
@@ -85,6 +96,15 @@ export class App implements OnInit, OnDestroy {
   private trackingTripId = 0;
   private staleTimer: ReturnType<typeof setInterval> | null = null;
   private sessionTimer: ReturnType<typeof setTimeout> | null = null;
+
+  openTickets(): void {
+    if (this.role !== 'USER') {
+      this.authMode = 'login';
+      this.showLogin = true;
+      return;
+    }
+    document.getElementById('my-tickets')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   ngOnInit(): void { void this.restoreSession(); }
 
@@ -167,7 +187,13 @@ export class App implements OnInit, OnDestroy {
         return;
       }
       if (this.role === 'USER') {
-        this.userTickets = await this.api('/tickets/me') as UserTicket[];
+        const [profile, tickets] = await Promise.all([this.api('/users/me'), this.api('/tickets/me')]);
+        this.userProfile = profile as UserProfile;
+        this.profileName = this.userProfile.full_name;
+        this.profilePhone = this.userProfile.phone ?? '';
+        this.profileAddress = this.userProfile.address ?? '';
+        this.profileEmail = this.userProfile.email;
+        this.userTickets = tickets as UserTicket[];
         if (!this.userTripId && this.userTickets.length) this.userTripId = Number(this.userTickets[0].trip_id);
         if (this.userTripId) void this.watchTrip(this.userTripId);
         return;
@@ -190,6 +216,47 @@ export class App implements OnInit, OnDestroy {
         else { this.details = null; this.manifest = []; this.stopTracking(); }
       }
     } catch (error) { this.message = this.error(error); }
+  }
+
+  async saveProfile(): Promise<void> {
+    if (this.role !== 'USER') return;
+    this.busy = true; this.profileError = ''; this.profileNotice = '';
+    try {
+      this.userProfile = await this.api('/users/me', 'PATCH', {
+        full_name: this.profileName.trim(), phone: this.profilePhone.trim() || null,
+        address: this.profileAddress.trim() || null,
+      }) as UserProfile;
+      this.profileNotice = 'Đã lưu hồ sơ.';
+    } catch (error) { this.profileError = this.error(error); }
+    finally { this.busy = false; }
+  }
+
+  async requestEmailChange(): Promise<void> {
+    if (this.role !== 'USER') return;
+    this.busy = true; this.profileError = ''; this.profileNotice = '';
+    try {
+      await this.api('/auth/request-email-change', 'POST', {
+        email: this.profileEmail.trim(), current_password: this.emailPassword,
+      });
+      this.emailPassword = '';
+      this.emailChangePending = true;
+      this.profileNotice = 'Mã xác minh đã được gửi đến email mới.';
+    } catch (error) { this.profileError = this.error(error); }
+    finally { this.busy = false; }
+  }
+
+  async confirmEmailChange(): Promise<void> {
+    if (this.role !== 'USER') return;
+    this.busy = true; this.profileError = ''; this.profileNotice = '';
+    try {
+      await this.api('/auth/confirm-email-change', 'POST', { token: this.emailCode.trim() });
+      this.logout();
+      this.authMode = 'login';
+      this.email = this.profileEmail.trim();
+      this.authNotice = 'Email đã được đổi. Hãy đăng nhập lại bằng email mới.';
+      this.showLogin = true;
+    } catch (error) { this.profileError = this.error(error); }
+    finally { this.busy = false; }
   }
 
   async select(item: Assignment): Promise<void> {
@@ -444,7 +511,7 @@ export class App implements OnInit, OnDestroy {
     this.sessionTimer = null;
   }
 
-  logout(): void { this.clearSessionTimer(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
+  logout(): void { this.clearSessionTimer(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true; this.message = '';
     try { await action(); } catch (error) { this.message = this.error(error); }

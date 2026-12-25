@@ -15,6 +15,7 @@ var app = ApiHost.Create(args, "trip", enableBearer: true, configureBuilder: bui
             listen => listen.Protocols = HttpProtocols.Http2);
     });
     builder.Services.AddGrpc();
+    builder.Services.AddSingleton<SeatRedisLock>();
     BrokerTransport.Add(builder.Services, "trip", consume: false);
     var catalogAddress = Environment.GetEnvironmentVariable("CATALOG_GRPC_URL")
         ?? throw new InvalidOperationException("CATALOG_GRPC_URL is required");

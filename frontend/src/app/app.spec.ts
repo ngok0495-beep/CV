@@ -28,11 +28,56 @@ describe('App', () => {
     expect(compiled.querySelector('input[type="password"]')).toBeTruthy();
   });
 
+  it('opens sign-in from the tickets navigation and scrolls to tickets for a signed-in user', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const nav = fixture.nativeElement.querySelector('nav .nav-link') as HTMLButtonElement;
+    nav.click();
+    expect(app.showLogin).toBeTrue();
+
+    app.showLogin = false;
+    app.token = 'synthetic-token';
+    app.role = 'USER';
+    fixture.detectChanges();
+    const target = fixture.nativeElement.querySelector('#my-tickets') as HTMLElement;
+    const scroll = spyOn(target, 'scrollIntoView');
+    (fixture.nativeElement.querySelector('nav .nav-link') as HTMLButtonElement).click();
+    expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  });
+
+  it('saves only the requested profile fields and starts verified email change', async () => {
+    const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
+    (window.fetch as jasmine.Spy).and.callFake(async (input, init) => {
+      const path = String(input);
+      sent.push({ path, body: init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {} });
+      const result = path === '/users/me'
+        ? { email: 'synthetic@example.test', full_name: 'Synthetic User', phone: null, address: 'Sample street' }
+        : { status: 'verification_sent' };
+      return new Response(JSON.stringify(result), { status: 200 });
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    app.token = 'synthetic-token'; app.role = 'USER';
+    app.profileName = 'Synthetic User'; app.profilePhone = ''; app.profileAddress = 'Sample street';
+    await app.saveProfile();
+    expect(sent[0]).toEqual({ path: '/users/me', body: {
+      full_name: 'Synthetic User', phone: null, address: 'Sample street',
+    } });
+    app.profileEmail = 'new@example.test'; app.emailPassword = 'Synthetic!123';
+    await app.requestEmailChange();
+    expect(sent[1]).toEqual({ path: '/auth/request-email-change', body: {
+      email: 'new@example.test', current_password: 'Synthetic!123',
+    } });
+    expect(app.emailPassword).toBe('');
+    expect(app.emailChangePending).toBeTrue();
+  });
+
   it('ends the browser session when its one-hour access token expires', async () => {
     (window.fetch as jasmine.Spy).and.callFake(async input => {
       const path = String(input);
       const body = path === '/auth/login' ? { token: 'synthetic-token', expires_in: 3600 }
-        : path === '/auth/me' ? { role: 'USER' } : [];
+        : path === '/auth/me' ? { role: 'USER' }
+        : path === '/users/me' ? { email: 'synthetic@example.test', full_name: 'Synthetic User', phone: null, address: null } : [];
       return new Response(JSON.stringify(body), { status: 200 });
     });
     const fixture = TestBed.createComponent(App);
@@ -55,7 +100,8 @@ describe('App', () => {
     fetchSpy.and.callFake(async input => {
       const path = String(input);
       const body = path === '/auth/login' ? { token: 'reload-token', expires_in: 3600 }
-        : path === '/auth/me' ? { role: 'USER' } : [];
+        : path === '/auth/me' ? { role: 'USER' }
+        : path === '/users/me' ? { email: 'synthetic@example.test', full_name: 'Synthetic User', phone: null, address: null } : [];
       return new Response(JSON.stringify(body), { status: 200 });
     });
     const first = TestBed.createComponent(App);

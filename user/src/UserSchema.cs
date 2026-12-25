@@ -14,6 +14,7 @@ public static class UserSchema
             UPDATE user_profiles SET role = 'USER' WHERE role = 'CUSTOMER';
             UPDATE user_profiles SET role = 'EMPLOYEE' WHERE role = 'OPERATOR';
             ALTER TABLE user_profiles ADD CONSTRAINT user_profiles_role_check CHECK (role IN ('ADMIN','USER','DRIVER','EMPLOYEE'));
+            ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS address VARCHAR(300);
             INSERT INTO user_schema_versions(version) VALUES (1) ON CONFLICT DO NOTHING;
             """, connection, transaction);
         await command.ExecuteNonQueryAsync();

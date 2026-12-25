@@ -39,6 +39,7 @@ public static class Phase1Schema
                     expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 );
+                ALTER TABLE email_tokens ADD COLUMN IF NOT EXISTS pending_email VARCHAR(320);
                 CREATE TABLE IF NOT EXISTS auth_security_events (
                     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, actor_id BIGINT,
                     action VARCHAR(80) NOT NULL, target_id BIGINT, correlation_id VARCHAR(100),

@@ -2,6 +2,7 @@ CREATE TABLE user_profiles (
     id BIGINT PRIMARY KEY,
     email VARCHAR(320) NOT NULL,
     phone VARCHAR(30),
+    address VARCHAR(300),
     full_name VARCHAR(200) NOT NULL,
     role VARCHAR(30) NOT NULL DEFAULT 'USER',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

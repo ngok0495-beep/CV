@@ -14,8 +14,13 @@
     </span>
   </a>
   <nav aria-label="Điều hướng chính">
-    @if (!token || role === 'USER') { <a href="#search-title">Tìm chuyến xe</a> }
-    <span>Đặt vé &amp; theo dõi hành trình</span>
+    @if (!token || role === 'USER') {
+      <a href="#search-title">Tìm chuyến xe</a>
+      <button type="button" class="nav-link" (click)="openTickets()">Vé &amp; hành trình</button>
+      @if (role === 'USER') { <a href="#my-profile">Hồ sơ</a> }
+    } @else {
+      <a href="#role-dashboard">Bảng điều khiển</a>
+    }
   </nav>
   <div class="header-actions">
     @if (token) {
@@ -65,7 +70,7 @@
       </div>
     }
   } @else if (role === 'ADMIN') {
-    <div class="heading"><h1>Giám sát mô phỏng</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <div class="heading" id="role-dashboard"><h1>Giám sát mô phỏng</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
     <section class="card"><label>Mã chuyến<input type="number" min="1" name="adminTripId" [(ngModel)]="adminTripId"></label>
       <div class="actions"><button type="button" (click)="chooseAdminTrip()" [disabled]="!adminTripId">Xem chuyến</button>
         <button type="button" (click)="adminTrackingAction('start')" [disabled]="busy || !adminTripId">Bắt đầu mô phỏng</button>
@@ -127,7 +132,31 @@
       @if (auditCursor) { <button type="button" class="secondary below" (click)="loadAdminAudit(false)">Xem thêm</button> }
     </section>
   } @else if (role === 'USER') {
-    <div class="heading"><h1>Vé &amp; hành trình của bạn</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <section class="card profile-card" id="my-profile">
+      <h2>Hồ sơ của bạn</h2>
+      <p class="hint">Tên và email dùng cho tài khoản. Số điện thoại và địa chỉ có thể để trống. Không cần giấy tờ tùy thân.</p>
+      @if (profileError) { <p class="auth-error" role="alert">{{ profileError }}</p> }
+      @if (profileNotice) { <p class="auth-notice" role="status">{{ profileNotice }}</p> }
+      <form class="profile-form" (ngSubmit)="saveProfile()">
+        <label>Họ và tên<input name="profileName" [(ngModel)]="profileName" maxlength="200" autocomplete="name" required></label>
+        <label>Số điện thoại (tùy chọn)<input name="profilePhone" [(ngModel)]="profilePhone" maxlength="30" autocomplete="tel"></label>
+        <label class="wide">Địa chỉ (tùy chọn)<input name="profileAddress" [(ngModel)]="profileAddress" maxlength="300" autocomplete="street-address"></label>
+        <button type="submit" [disabled]="busy || !profileName.trim()">Lưu hồ sơ</button>
+      </form>
+      <h3>Đổi email đăng nhập</h3>
+      <form class="profile-form" (ngSubmit)="requestEmailChange()">
+        <label>Email mới<input name="profileEmail" type="email" [(ngModel)]="profileEmail" maxlength="320" autocomplete="email" required></label>
+        <label>Mật khẩu hiện tại<input name="emailPassword" type="password" [(ngModel)]="emailPassword" autocomplete="current-password" required></label>
+        <button type="submit" [disabled]="busy || !emailPassword">Gửi mã xác minh</button>
+      </form>
+      @if (emailChangePending) {
+        <form class="profile-form below" (ngSubmit)="confirmEmailChange()">
+          <label>Mã xác minh từ email mới<input name="emailCode" [(ngModel)]="emailCode" autocomplete="one-time-code" required></label>
+          <button type="submit" [disabled]="busy || !emailCode.trim()">Xác nhận đổi email</button>
+        </form>
+      }
+    </section>
+    <div class="heading" id="my-tickets"><h1>Vé &amp; hành trình của bạn</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
     <section class="card"><p class="hint">Chọn một vé hợp lệ bên dưới để xem vị trí xe mô phỏng theo thời gian thực.</p>
       @for (ticket of userTickets; track ticket.id) {
         <button class="assignment" type="button" (click)="chooseUserTicket(ticket)" [class.active]="userTripId === +ticket.trip_id">
@@ -148,7 +177,7 @@
       }
     </section>
   } @else if (role === 'EMPLOYEE') {
-    <div class="heading"><h1>Bảng điều khiển nhân viên</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <div class="heading" id="role-dashboard"><h1>Bảng điều khiển nhân viên</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
     <div class="layout"><section class="card"><h2>Ca trực</h2>
       @for (shift of employeeShifts; track shift.id) {
         <button class="assignment" type="button" (click)="chooseShift(shift)" [class.active]="selectedShiftId === +shift.id">
@@ -202,7 +231,7 @@
         <button type="submit" [disabled]="busy">Gửi yêu cầu</button></form>
     </section>
   } @else {
-    <div class="heading"><h1>Lịch chạy xe của tài xế</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    <div class="heading" id="role-dashboard"><h1>Lịch chạy xe của tài xế</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
     <div class="layout"><section class="card"><h2>Chuyến được phân công</h2>
       @for (item of assignments; track item.id) {
         <button class="assignment" type="button" (click)="select(item)" [class.active]="selected?.id === item.id">

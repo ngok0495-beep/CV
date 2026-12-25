@@ -29,6 +29,7 @@ public sealed class AuthController(UserManager<ApplicationUser> users, SignInMan
     public sealed record ForgotPasswordRequest(string? Email);
     public sealed record TokenRequest(string? Token);
     public sealed record ResetPasswordRequest(string? Token, [property: JsonPropertyName("new_password")] string? NewPassword);
+    public sealed record EmailChangeRequest(string? Email, [property: JsonPropertyName("current_password")] string? CurrentPassword);
 
     [HttpPost("register")]
     [EnableRateLimiting("auth")]
@@ -184,6 +185,88 @@ public sealed class AuthController(UserManager<ApplicationUser> users, SignInMan
             || !await sessions.IsFamilyActiveAsync(id, family)) return Unauthorized();
         if (!account.EmailConfirmed) await emailTokens.SendAsync(account, "verify");
         return Accepted();
+    }
+
+    [Authorize]
+    [HttpPost("request-email-change")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> RequestEmailChange([FromBody] EmailChangeRequest input)
+    {
+        if (!long.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id)
+            || !Guid.TryParse(User.FindFirstValue("sid"), out var family)
+            || !await sessions.IsFamilyActiveAsync(id, family)) return Unauthorized();
+        var account = await users.FindByIdAsync(id.ToString());
+        if (account is not { IsActive: true, Role: "USER" }) return Forbid();
+        var email = input.Email?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 320 || !System.Net.Mail.MailAddress.TryCreate(email, out var parsed)
+            || parsed.Address != email || string.IsNullOrEmpty(input.CurrentPassword))
+            return BadRequest(new { error = "Email or password is invalid" });
+        if (!await users.CheckPasswordAsync(account, input.CurrentPassword))
+            return BadRequest(new { error = "Email or password is invalid" });
+        if (string.Equals(account.Email, email, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "Email is unchanged" });
+        if (await users.FindByEmailAsync(email) is not null)
+            return Conflict(new { error = "Email is already in use" });
+        await emailTokens.SendAsync(account, "change_email", email);
+        return Accepted(new { status = "verification_sent" });
+    }
+
+    [Authorize]
+    [HttpPost("confirm-email-change")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ConfirmEmailChange([FromBody] TokenRequest input)
+    {
+        if (!long.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id)
+            || !Guid.TryParse(User.FindFirstValue("sid"), out var family)
+            || !await sessions.IsFamilyActiveAsync(id, family)) return Unauthorized();
+        if (string.IsNullOrWhiteSpace(input.Token)) return BadRequest(new { error = "Invalid token" });
+        string? newEmail;
+        string? oldEmail;
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+            await using var consume = new NpgsqlCommand("""
+                UPDATE email_tokens SET used_at = now()
+                WHERE user_id = @user AND token_hash = @hash AND purpose = 'change_email'
+                  AND used_at IS NULL AND expires_at > now()
+                RETURNING pending_email
+                """, connection, (NpgsqlTransaction)transaction.GetDbTransaction());
+            consume.Parameters.AddWithValue("user", id);
+            consume.Parameters.AddWithValue("hash", AuthSessions.Hash(input.Token));
+            newEmail = (string?)await consume.ExecuteScalarAsync();
+            if (string.IsNullOrWhiteSpace(newEmail)) return BadRequest(new { error = "Invalid or expired token" });
+            var account = await users.FindByIdAsync(id.ToString());
+            if (account is not { IsActive: true, Role: "USER" }) return Forbid();
+            if (await users.FindByEmailAsync(newEmail) is not null)
+                return Conflict(new { error = "Email is already in use" });
+            oldEmail = account.Email;
+            account.Email = newEmail;
+            account.UserName = newEmail;
+            account.EmailConfirmed = true;
+            try
+            {
+                var result = await users.UpdateAsync(account);
+                if (!result.Succeeded) return Conflict(new { error = "Email could not be changed" });
+            }
+            catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: "23505" })
+            { return Conflict(new { error = "Email is already in use" }); }
+            await OutboxInfrastructure.EnqueueAsync(connection, (NpgsqlTransaction)transaction.GetDbTransaction(),
+                "auth", "account.email_changed", id, new { email = newEmail, old_email = oldEmail });
+            await transaction.CommitAsync();
+        }
+        await sessions.RevokeAllAsync(id);
+        Response.Cookies.Delete("__Host-bus-refresh", new CookieOptions { Path = "/", Secure = true, HttpOnly = true, SameSite = SameSiteMode.Strict });
+        try
+        {
+            using var update = new HttpRequestMessage(HttpMethod.Patch, $"/internal/users/{id}/email")
+            { Content = JsonContent.Create(new { email = newEmail, old_email = oldEmail }) };
+            update.Headers.Add("x-api-key", config["INTERNAL_API_KEY"]);
+            using var response = await clients.CreateClient("user").SendAsync(update);
+            if (!response.IsSuccessStatusCode) return Accepted(new { status = "pending_profile_sync" });
+        }
+        catch (HttpRequestException) { return Accepted(new { status = "pending_profile_sync" }); }
+        catch (TaskCanceledException) { return Accepted(new { status = "pending_profile_sync" }); }
+        return NoContent();
     }
 
     [HttpPost("reset-password")]

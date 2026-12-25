@@ -204,6 +204,18 @@ public static class OutboxInfrastructure
 
     private static async Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string destination, OutboxEnvelope message)
     {
+        if (destination == "user" && message.Source == "auth" && message.Type == "account.email_changed")
+        {
+            await using var change = new NpgsqlCommand("""
+                UPDATE user_profiles SET email = @email
+                WHERE id = @id AND role = 'USER' AND (email = @old OR email = @email)
+                """, connection, transaction);
+            change.Parameters.AddWithValue("id", message.AggregateId);
+            change.Parameters.AddWithValue("email", message.Payload.GetProperty("email").GetString()!);
+            change.Parameters.AddWithValue("old", message.Payload.GetProperty("old_email").GetString()!);
+            await change.ExecuteNonQueryAsync();
+            return;
+        }
         if (destination == "user" && message.Source == "auth" && message.Type == "account.registered")
         {
             var profile = message.Payload;

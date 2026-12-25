@@ -5,7 +5,7 @@ using BusBooking.Contracts.Trip.V1;
 using Grpc.Core;
 using Npgsql;
 
-public sealed class SeatReservationGrpcService(NpgsqlDataSource db) : SeatReservation.SeatReservationBase
+public sealed class SeatReservationGrpcService(NpgsqlDataSource db, SeatRedisLock seatLock) : SeatReservation.SeatReservationBase
 {
     private static readonly TimeSpan HoldTtl = TimeSpan.FromMinutes(40);
 
@@ -23,6 +23,7 @@ public sealed class SeatReservationGrpcService(NpgsqlDataSource db) : SeatReserv
         var codes = request.SeatCodes.Order(StringComparer.Ordinal).ToArray();
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{bookingId}|{tripId}|{string.Join('|', codes)}"))).ToLowerInvariant();
+        await using var lease = await seatLock.AcquireAsync(tripId, codes, context.CancellationToken);
         await using var connection = await db.OpenConnectionAsync(context.CancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(context.CancellationToken);
         await using (var advisory = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended(@id, 0))", connection, transaction))

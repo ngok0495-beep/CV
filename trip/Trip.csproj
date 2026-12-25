@@ -5,6 +5,7 @@
     <ProjectReference Include="../contracts/BusBooking.Contracts.csproj" />
     <PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
     <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
+    <PackageReference Include="StackExchange.Redis" Version="3.6.0" />
   </ItemGroup>
 </Project>
 

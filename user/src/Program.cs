@@ -19,7 +19,7 @@ app.MapGet("/users/me", async Task<IResult> (HttpRequest request, NpgsqlDataSour
 {
     if (!long.TryParse(request.HttpContext.User.FindFirstValue("sub"), out var id)) return Results.Challenge();
     if (!await ActiveSession(request, clients)) return Results.Challenge();
-    await using var command = db.CreateCommand("SELECT id, email, phone, full_name, role, created_at FROM user_profiles WHERE id = @id AND role = 'USER'");
+    await using var command = db.CreateCommand("SELECT id, email, phone, address, full_name, role, created_at FROM user_profiles WHERE id = @id AND role = 'USER'");
     command.Parameters.AddWithValue("id", id);
     var rows = await ApiHost.ReadRows(command);
     return rows.Count == 0 ? Results.NotFound() : Results.Ok(rows[0]);
@@ -31,23 +31,40 @@ app.MapPatch("/users/me", async Task<IResult> (HttpRequest request, NpgsqlDataSo
     if (!await ActiveSession(request, clients)) return Results.Challenge();
     if (!request.HasJsonContentType()) return Results.BadRequest(new { error = "JSON required" });
     var input = await request.ReadFromJsonAsync<UserProfileUpdateRequest>();
-    if (input is null || string.IsNullOrWhiteSpace(input.FullName) || input.FullName.Trim().Length > 200 || input.Phone?.Length > 30)
+    if (input is null || string.IsNullOrWhiteSpace(input.FullName) || input.FullName.Trim().Length > 200 || input.Phone?.Trim().Length > 30 || input.Address?.Trim().Length > 300)
         return Results.BadRequest(new { error = "Invalid profile" });
     await using var connection = await db.OpenConnectionAsync();
     await using var transaction = await connection.BeginTransactionAsync();
     await using var command = new NpgsqlCommand("""
-        UPDATE user_profiles SET full_name = @name, phone = @phone
+        UPDATE user_profiles SET full_name = @name, phone = @phone, address = @address
         WHERE id = @id AND role = 'USER'
-        RETURNING id, email, phone, full_name, role, created_at
+        RETURNING id, email, phone, address, full_name, role, created_at
         """, connection, transaction);
     command.Parameters.AddWithValue("id", id);
     command.Parameters.AddWithValue("name", input.FullName.Trim());
-    command.Parameters.Add(new NpgsqlParameter("phone", NpgsqlDbType.Varchar) { Value = (object?)input.Phone?.Trim() ?? DBNull.Value });
+    command.Parameters.Add(new NpgsqlParameter("phone", NpgsqlDbType.Varchar) { Value = (object?)(string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim()) ?? DBNull.Value });
+    command.Parameters.Add(new NpgsqlParameter("address", NpgsqlDbType.Varchar) { Value = (object?)(string.IsNullOrWhiteSpace(input.Address) ? null : input.Address.Trim()) ?? DBNull.Value });
     var rows = await ApiHost.ReadRows(command);
     if (rows.Count == 0) return Results.NotFound();
     await OutboxInfrastructure.EnqueueAsync(connection, transaction, "user", "user_profiles.upserted", id, new { id });
     await transaction.CommitAsync();
     return Results.Ok(rows[0]);
+});
+
+app.MapPatch("/internal/users/{id:long}/email", async Task<IResult> (long id, HttpRequest request, NpgsqlDataSource db) =>
+{
+    if (!ApiHost.Authorized(request)) return Results.Unauthorized();
+    if (!request.HasJsonContentType()) return Results.BadRequest(new { error = "JSON required" });
+    var input = await request.ReadFromJsonAsync<EmailSyncRequest>();
+    if (id < 1 || string.IsNullOrWhiteSpace(input?.Email) || input.Email.Length > 320 || string.IsNullOrWhiteSpace(input.OldEmail))
+        return Results.BadRequest(new { error = "Invalid email" });
+    await using var command = db.CreateCommand("UPDATE user_profiles SET email = @email WHERE id = @id AND role = 'USER' AND (email = @old OR email = @email) RETURNING id");
+    command.Parameters.AddWithValue("id", id);
+    command.Parameters.AddWithValue("email", input.Email.Trim().ToLowerInvariant());
+    command.Parameters.AddWithValue("old", input.OldEmail);
+    try { return await command.ExecuteScalarAsync() is null ? Results.Conflict(new { error = "Email sync is out of date" }) : Results.NoContent(); }
+    catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation)
+    { return Results.Conflict(new { error = "Email is already in use" }); }
 });
 
 app.MapGet("/users", ListUsers);
@@ -131,3 +148,5 @@ async Task<bool> ActiveSession(HttpRequest request, IHttpClientFactory clients)
 {
     return await ServiceSessionValidation.IsActiveAsync(request, clients);
 }
+
+public sealed record EmailSyncRequest(string? Email, [property: System.Text.Json.Serialization.JsonPropertyName("old_email")] string? OldEmail);

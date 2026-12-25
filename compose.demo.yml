@@ -151,8 +151,10 @@ services:
       AUTH_SERVICE_URL: http://auth-api:3000
       LEGACY_TRIP_WRITES: "false"
       GRPC_PORT: 50052
+      REDIS_URL: redis:6379,abortConnect=false,connectTimeout=300,syncTimeout=300,connectRetry=0
     depends_on:
       postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
     networks: [backend]
 
   fleet-api:

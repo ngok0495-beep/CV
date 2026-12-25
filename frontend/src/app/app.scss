@@ -66,14 +66,36 @@ nav {
   font-weight: 600;
 }
 
-nav a {
+nav a,
+nav .nav-link {
   color: var(--primary);
   font-weight: 700;
   text-decoration: none;
 }
 
-nav a:hover {
+nav .nav-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+nav a:hover,
+nav .nav-link:hover {
   text-decoration: underline;
+}
+
+nav a:focus-visible,
+nav .nav-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+
+#my-tickets,
+#my-profile,
+#role-dashboard {
+  scroll-margin-top: 6rem;
 }
 
 .header-actions {
@@ -147,6 +169,23 @@ main {
   padding: 1.4rem;
   box-shadow: var(--shadow-sm);
 }
+
+.profile-card {
+  margin-top: 1.25rem;
+}
+
+.profile-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .85rem;
+  align-items: end;
+}
+
+.profile-form .wide { grid-column: 1 / -1; }
+.profile-form button { justify-self: start; }
+.profile-card h3 { margin-top: 1.6rem; }
+.profile-card .auth-error { color: #b42318; }
+.profile-card .auth-notice { color: #146047; }
 
 .login {
   position: relative;
@@ -522,7 +561,8 @@ li {
 
 @media (max-width: 700px) {
   .layout,
-  .inline-form {
+  .inline-form,
+  .profile-form {
     grid-template-columns: 1fr;
   }
 
