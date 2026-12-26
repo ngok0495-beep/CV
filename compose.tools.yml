@@ -1,0 +1,16 @@
+# Local-only optional inspection UIs. Use together with compose.demo.yml.
+services:
+  rabbitmq:
+    ports: ["127.0.0.1:15673:15672"]
+    networks: [backend, ingress]
+
+  redisinsight:
+    image: redis/redisinsight@sha256:5a3015f1e220c8e3ffe9c4cab0677e118880a885ca584244fcc8c90a74b0e13f
+    ports: ["127.0.0.1:5540:5540"]
+    environment:
+      RI_REDIS_HOST: redis
+      RI_REDIS_PORT: "6379"
+      RI_REDIS_ALIAS: BusBooking demo
+    depends_on:
+      redis: {condition: service_healthy}
+    networks: [backend, ingress]
