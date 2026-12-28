@@ -668,9 +668,9 @@ jobs:
             --mount "type=bind,src=$PWD/scripts/prepare-hold-load-phase14.mjs,dst=/check.mjs,readonly" \
             node:22-alpine node /check.mjs
           export HOLD_TRIP_ID=$(jq -r .tripId "$state_dir/fixture.json")
-          export HOLD_TOKEN=$(jq -r .token "$state_dir/fixture.json")
+          export HOLD_TOKENS=$(jq -c .tokens "$state_dir/fixture.json")
           docker run --rm --network phase0_ci_ingress \
-            --env HOLD_TRIP_ID --env HOLD_TOKEN \
+            --env HOLD_TRIP_ID --env HOLD_TOKENS \
             --mount "type=bind,src=$PWD/scripts/hold-load-phase14.js,dst=/load.js,readonly" \
             grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e run /load.js
           held=0
@@ -681,6 +681,11 @@ jobs:
             sleep 1
           done
           test "$held" = 20
+          export HOLD_TOKEN=$(jq -r '.tokens[0]' "$state_dir/fixture.json")
+          docker run --rm --network phase0_ci_ingress \
+            --env HOLD_TRIP_ID --env HOLD_TOKEN \
+            --mount "type=bind,src=$PWD/scripts/check-hold-quota-phase26.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
           rm "$state_dir/fixture.json"
           rmdir "$state_dir"
       - name: Test Phase 15 demo banner and HTTPS refresh cookie contract

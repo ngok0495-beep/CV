@@ -7,6 +7,8 @@ Date: 2026-12-28. Scope: local web demo. No production deployment or data-volume
 - Trip search now interprets the selected calendar day in Vietnam time (UTC+7). The featured-route picker and minimum date use the same day boundary, including departures that fall on the previous UTC date.
 - Public trip search, featured routes, and seat-map access exclude departures within the 40-minute hold window. The legacy Auth search applies the same cutoff. This aligns search results with the current Trip hold rule, including employee bookings.
 - Booking serializes creates per customer with a PostgreSQL transaction advisory lock and allows at most three active `PENDING_HOLD` or unexpired `AWAITING_PAYMENT` bookings. Idempotency replay remains before the quota check, so repeating the same request returns its original booking.
+- The Phase 14 20-seat load fixture now creates 20 synthetic customers instead of placing 20 active holds under one customer. The first CI run after the quota change correctly rejected 17 of the old fixture's 20 requests.
+- The revised CI fixture reserves three extra seats and checks that a single customer can create two more holds after their first hold, while a fourth active booking is rejected with 409.
 - The 40-minute duration remains because the current Stripe Checkout integration requires a longer session. Moving to a 10-minute hold requires a separate checkout/expiry design.
 
 ## Verification

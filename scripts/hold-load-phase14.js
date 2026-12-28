@@ -10,11 +10,12 @@ export const options = {
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };
 export default function () {
+  const tokens = JSON.parse(__ENV.HOLD_TOKENS);
   const response = http.post(`${__ENV.BASE_URL || 'http://nginx:8080'}/bookings`, JSON.stringify({
     trip_id: Number(__ENV.HOLD_TRIP_ID),
     seats: [{ seat_code: `A${__VU}`, passenger_name: 'Synthetic Passenger', passenger_phone: '0000000000' }],
   }), { headers: {
-    'content-type': 'application/json', authorization: `Bearer ${__ENV.HOLD_TOKEN}`,
+    'content-type': 'application/json', authorization: `Bearer ${tokens[__VU - 1]}`,
     'Idempotency-Key': `phase14-${__VU}-${Date.now()}`,
   }, timeout: '10s' });
   holdLatency.add(response.timings.duration);

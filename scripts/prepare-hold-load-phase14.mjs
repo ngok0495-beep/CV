@@ -30,9 +30,9 @@ const route = await call(gateway, '/admin/routes', {
 }, admin);
 const operator = await call(gateway, '/admin/operators', { name: `P14 operator ${suffix}` }, admin);
 const bus = await call(fleet, '/buses', {
-  operator_id: Number(operator.id), plate_number: `P14-${suffix}`, bus_type: 'Demo', total_seats: 20,
+  operator_id: Number(operator.id), plate_number: `P14-${suffix}`, bus_type: 'Demo', total_seats: 23,
 }, undefined, true);
-for (let index = 1; index <= 20; index++)
+for (let index = 1; index <= 23; index++)
   await call(fleet, '/seat_templates', {
     bus_id: Number(bus.id), seat_code: `A${index}`, floor: 1,
     row_no: Math.ceil(index / 4), col_no: ((index - 1) % 4) + 1,
@@ -41,10 +41,13 @@ const trip = await call(gateway, '/admin/trips', {
   route_id: Number(route.id), bus_id: Number(bus.id),
   departure_time: new Date(Date.now() + 86400000).toISOString(), base_price: 200000,
 }, admin);
-const email = `p14-hold-${randomUUID()}@example.test`;
-const password = `Hold!${randomBytes(20).toString('base64url')}Aa1`;
-await call(gateway, '/auth/register', { email, password, full_name: 'Synthetic Hold Load' });
-const user = (await call(gateway, '/auth/login', { email, password })).token;
+const tokens = [];
+for (let index = 1; index <= 20; index++) {
+  const email = `p14-hold-${index}-${randomUUID()}@example.test`;
+  const password = `Hold!${randomBytes(20).toString('base64url')}Aa1`;
+  await call(gateway, '/auth/register', { email, password, full_name: `Synthetic Hold Load ${index}` });
+  tokens.push((await call(gateway, '/auth/login', { email, password })).token);
+}
 await writeFile(process.env.PHASE14_STATE ?? '/state/fixture.json',
-  JSON.stringify({ tripId: Number(trip.id), token: user }), { mode: 0o600 });
-console.log(`Phase 14 synthetic hold fixture ready: trip ${trip.id}, 20 distinct seats.`);
+  JSON.stringify({ tripId: Number(trip.id), tokens }), { mode: 0o600 });
+console.log(`Phase 14 synthetic hold fixture ready: trip ${trip.id}, 20 customers and distinct seats.`);
