@@ -25,6 +25,10 @@ Date: 2026-12-28. Scope: local web demo. No production deployment or data-volume
 
 Docker Desktop's Linux engine pipe was unavailable during this phase. Nginx/Gateway/Auth containers could not be rebuilt or exercised with the proposed 61-request demo test. The rate-limit and port changes need a runtime check after Docker Desktop starts.
 
+## Subsequent CI verification
+
+[CI run 52249096326](https://github.com/ngok0495-beep/CV/actions/runs/52249096326) passed the full disposable Compose stack. Its Phase 25 test exhausted one client's login quota, proved a forged `X-Client-IP` did not reset that quota, and confirmed a second client could still log in. The Auth outage/recovery test also passed with HTTP 503 during the outage.
+
 ## Boundary
 
 The demo Nginx uses the connected peer address. If a trusted CDN or tunnel is introduced later, configure its verified proxy address ranges before accepting any visitor-IP header; never trust arbitrary `CF-Connecting-IP` or `X-Forwarded-For` values from the public request.

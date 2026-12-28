@@ -64,7 +64,7 @@ On this Windows setup, Angular headless tests can use Edge: set `CHROME_BIN` to 
 
 ## Status and remaining work
 
-The latest changes are recorded in [Phase 25](docs/audits/phase-25.md), [Phase 26](docs/audits/phase-26.md), [Phase 27](docs/audits/phase-27.md) and [Phase 28](docs/audits/phase-28.md). They cover proxy identity, session failure handling, Vietnam date search, booking hold limits, refund event reconciliation and customer booking history. Docker Desktop was unavailable during these phases, so the new proxy, database and refund paths still require local integration verification.
+The latest changes are recorded in [Phase 25](docs/audits/phase-25.md), [Phase 26](docs/audits/phase-26.md), [Phase 27](docs/audits/phase-27.md) and [Phase 28](docs/audits/phase-28.md). They cover proxy identity, session failure handling, Vietnam date search, booking hold limits, refund event reconciliation and customer booking history. [CI run 52249096326](https://github.com/ngok0495-beep/CV/actions/runs/52249096326) passed the disposable Compose stack, including the separate-client rate-limit, hold-quota and confirmed-refund checks. The new booking-history API still needs an explicit owner-scope integration test.
 
 Remaining scope from the product audit includes customer cancellation and fee policy, employee cancellation approval, admin trip cancellation and bulk refund, sale gating on accepted assignments, assignment replacement, operational notifications and expanded Admin web screens. The current hold is 40 minutes; a 10-minute hold needs a redesigned Stripe Checkout expiry flow. These items are not claimed as complete.
 

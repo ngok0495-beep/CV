@@ -17,3 +17,5 @@ Date: 2026-12-28. Scope: local web demo. No production deployment or data-volume
 ## Runtime limit
 
 Docker Desktop remained unavailable. The endpoint needs an authenticated demo request after the stack starts.
+
+[CI run 52249096326](https://github.com/ngok0495-beep/CV/actions/runs/52249096326) later passed the full Compose build and existing booking contracts. The new `GET /bookings/me` remains covered by compilation and the Angular history test; an explicit owner-scope integration test is still pending.

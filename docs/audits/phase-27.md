@@ -21,6 +21,8 @@ Date: 2026-12-28. Scope: local web demo. No production deployment or data-volume
 
 Docker Desktop was unavailable, so the additive Trip schema migration and end-to-end refund event delivery could not be exercised on the demo stack. Do not treat this as verified payment behavior until a sandbox payment and refund have been run locally.
 
+[CI run 52249096326](https://github.com/ngok0495-beep/CV/actions/runs/52249096326) subsequently verified the schema migration on a disposable PostgreSQL volume and a synthetic confirmed mock payment refund. The idempotent refund converged to Booking `REFUNDED`, Ticket `VOIDED`, and the original Trip seat `AVAILABLE` without a booking owner. Stripe-hosted test refund remains unverified without a test key.
+
 ## Next work
 
 Customer-initiated cancellation with fee policy, employee approval/rejection, admin trip cancellation and mass refund, and full customer/Admin web workflows remain separate work.

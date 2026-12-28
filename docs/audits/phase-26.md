@@ -21,6 +21,8 @@ Date: 2026-12-28. Scope: local web demo. No production deployment or data-volume
 
 Docker Desktop was unavailable, so database-backed quota concurrency and live search could not be run against the demo stack. These changes are compiled and covered at the date boundary, but still need an end-to-end check when Docker starts.
 
+[CI run 52249096326](https://github.com/ngok0495-beep/CV/actions/runs/52249096326) subsequently passed the disposable Compose trip/search tests, 20 distinct customer holds under load, and the direct quota check: three active bookings accepted for one customer, fourth rejected.
+
 ## Next work
 
 The cancellation/refund flow, ticket void and sold-seat release, assignment-gated sale, reassignment, customer history and notifications, and remaining Admin UI from the earlier audit are not covered in this phase.
