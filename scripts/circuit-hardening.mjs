@@ -18,11 +18,11 @@ assert.equal((await metrics()).status, 200);
 assert.equal((await metrics('invalid')).status, 401);
 if (process.env.MODE === 'outage') {
   for (let attempt = 0; attempt < 7; attempt++)
-    assert.equal(await profile(), 401, `Auth outage attempt ${attempt + 1}`);
+    assert.equal(await profile(), 503, `Auth outage attempt ${attempt + 1}`);
   const { body } = await metrics();
   assert.equal(body.state, 'OPEN');
   assert.ok(body.total_failures >= 5 && body.short_circuits >= 1, JSON.stringify(body));
-  console.log(`Auth outage stayed fail-closed; circuit opened after ${body.total_failures} failures and short-circuited ${body.short_circuits} request(s).`);
+  console.log(`Auth outage returned 503; circuit opened after ${body.total_failures} failures and short-circuited ${body.short_circuits} request(s).`);
 } else if (process.env.MODE === 'recover') {
   assert.equal(await profile(), 200, 'Auth session did not recover');
   const { body } = await metrics();

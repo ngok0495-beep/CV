@@ -8,6 +8,7 @@ Date: 2026-12-28. Scope: local web demo. No production deployment or data-volume
 - Ticket consumes the refund event, records a booking tombstone, and voids tickets. Both confirmed and refunded event handlers take the same per-booking database advisory lock, so a delayed `booking.confirmed` event cannot recreate a ticket after the refund tombstone.
 - Trip now records `booking_id` on a committed seat and backfills existing committed holds. The refund event only releases a `BOOKED` seat owned by the refunded booking while the trip is still scheduled and upcoming. A delayed or duplicate event cannot release another customer's seat.
 - The demo outbox sends `booking.refunded` to Trip over the existing internal event endpoint and to Ticket through RabbitMQ, with HTTP dual delivery and inbox deduplication.
+- CI now includes an idempotent mock refund of a confirmed synthetic booking and waits for Booking `REFUNDED`, Ticket `VOIDED`, and the original Trip seat `AVAILABLE` with no booking owner.
 
 ## Verification
 

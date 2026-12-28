@@ -18,6 +18,7 @@ Date: 2026-12-28. Scope: local web demo. No production deployment or data-volume
 - Angular Karma tests using local Edge as `CHROME_BIN` and `ChromeHeadless`: 11 passed, including saved-session behavior on HTTP 503.
 - `docker compose --env-file .env.demo config --quiet`: passed for the legacy Compose file.
 - `git diff --check`: passed.
+- The existing CI circuit test now expects 503 during an Auth outage and 200 after recovery, matching the corrected response contract.
 
 ## Local runtime limit
 

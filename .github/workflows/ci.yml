@@ -760,6 +760,32 @@ jobs:
             --env ADMIN_SEED_EMAIL --env ADMIN_SEED_PASSWORD --env INTERNAL_API_KEY \
             --mount "type=bind,src=$PWD/scripts/integration-phase18.mjs,dst=/check.mjs,readonly" \
             node:22-alpine node /check.mjs
+      - name: Test Phase 27 confirmed refund, ticket void and seat release
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d booking_db -At -F '|' -c \
+            "SELECT b.id,b.payment_id,b.trip_id,i.seat_code FROM bookings b JOIN booking_items i ON i.booking_id=b.id WHERE b.status='CONFIRMED' AND b.payment_id IS NOT NULL AND b.created_by_employee_id IS NULL ORDER BY b.id LIMIT 1")
+          IFS='|' read -r REFUND_BOOKING_ID REFUND_PAYMENT_ID REFUND_TRIP_ID REFUND_SEAT <<< "$fixture"
+          test -n "$REFUND_BOOKING_ID" && test -n "$REFUND_PAYMENT_ID" && test -n "$REFUND_TRIP_ID" && test -n "$REFUND_SEAT"
+          export REFUND_BOOKING_ID REFUND_PAYMENT_ID
+          docker run --rm --network phase0_ci_backend \
+            --env REFUND_BOOKING_ID --env REFUND_PAYMENT_ID --env INTERNAL_API_KEY \
+            --mount "type=bind,src=$PWD/scripts/check-refund-phase27.mjs,dst=/check.mjs,readonly" \
+            node:22-alpine node /check.mjs
+          converged=0
+          for attempt in $(seq 1 40); do
+            booking=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d booking_db -Atc \
+              "SELECT status FROM bookings WHERE id=$REFUND_BOOKING_ID")
+            ticket=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d ticket_db -Atc \
+              "SELECT string_agg(status,',') FROM tickets WHERE booking_id=$REFUND_BOOKING_ID")
+            seat=$(docker compose -f compose.demo.yml exec -T postgres psql -U bootstrap -d trip_db -Atc \
+              "SELECT status || ':' || coalesce(booking_id::text,'none') FROM trip_seats WHERE trip_id=$REFUND_TRIP_ID AND seat_code='$REFUND_SEAT'")
+            if [ "$booking" = REFUNDED ] && [ "$ticket" = VOIDED ] && [ "$seat" = 'AVAILABLE:none' ]; then converged=1; break; fi
+            sleep 2
+          done
+          test "$converged" = 1
+          echo 'Phase 27 refund converged: booking REFUNDED, ticket VOIDED, original seat AVAILABLE.'
       - name: Show checkout service logs on failure
         if: failure()
         run: docker compose -f compose.demo.yml logs --tail 80 booking-api payment-api postgres || true
