@@ -8,6 +8,7 @@ Date: 2026-12-28. Scope: local web demo. No production deployment or data-volume
 - Staff endpoints reject a JWT with `pwd_change=true` before operational work. This includes the shared StaffAccess gate, TrackingAccess, and direct Admin gates in Catalog, Fleet, Trip, and User. Auth already rejects temporary-password Admin actions.
 - Session validation distinguishes a revoked or invalid session (401) from an unavailable Auth service or open circuit (503). The Angular reload path keeps the saved session on 503/network failure and clears it on 401/403.
 - Common PostgreSQL constraint responses no longer return database `Detail` or `MessageText` to clients.
+- Gateway's Dockerfile now copies the new shared `Bus.Api` project before restore and publish. The first pushed CI run exposed the missing copy even though the local solution build passed.
 
 ## Verification
 

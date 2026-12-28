@@ -1,7 +1,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
+COPY shared/Bus.Api/Bus.Api.csproj shared/Bus.Api/
 COPY gateway/Gateway.csproj gateway/
 RUN dotnet restore gateway/Gateway.csproj
+COPY shared/Bus.Api/ shared/Bus.Api/
 COPY gateway/ gateway/
 RUN dotnet publish gateway/Gateway.csproj -c Release -o /app --no-restore
 
