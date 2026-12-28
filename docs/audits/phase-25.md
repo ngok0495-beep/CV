@@ -19,6 +19,7 @@ Date: 2026-12-28. Scope: local web demo. No production deployment or data-volume
 - `docker compose --env-file .env.demo config --quiet`: passed for the legacy Compose file.
 - `git diff --check`: passed.
 - The existing CI circuit test now expects 503 during an Auth outage and 200 after recovery, matching the corrected response contract.
+- A new CI ingress test uses two simultaneous Docker clients. It exhausts one client's login quota, verifies that forging `X-Client-IP` does not bypass Nginx, and confirms the second client can still log in.
 
 ## Local runtime limit
 
