@@ -33,7 +33,7 @@ public static class ServiceSessionValidation
         lock (CircuitLock)
         {
             if (openUntil > DateTimeOffset.UtcNow || openUntil != default && probeInProgress)
-            { shortCircuits++; return false; }
+            { shortCircuits++; throw new SessionServiceUnavailableException(); }
             halfOpen = openUntil != default;
             if (halfOpen) probeInProgress = true;
         }
@@ -44,7 +44,7 @@ public static class ServiceSessionValidation
         {
             using var response = await clients.CreateClient("auth-session").SendAsync(message);
             if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
-            { RecordFailure(halfOpen); return false; }
+            { RecordFailure(halfOpen); throw new SessionServiceUnavailableException(); }
             lock (CircuitLock)
             { consecutiveFailures = 0; openUntil = default; probeInProgress = false; }
             return response.IsSuccessStatusCode;
@@ -52,7 +52,7 @@ public static class ServiceSessionValidation
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
         {
             RecordFailure(halfOpen);
-            return false;
+            throw new SessionServiceUnavailableException();
         }
     }
 
@@ -69,4 +69,9 @@ public static class ServiceSessionValidation
             }
         }
     }
+}
+
+public sealed class SessionServiceUnavailableException : Exception
+{
+    public SessionServiceUnavailableException() : base("Authentication service unavailable") { }
 }

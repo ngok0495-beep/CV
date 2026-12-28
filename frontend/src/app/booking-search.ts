@@ -11,9 +11,13 @@ type Booking = { id: string; status: string; trip_id?: string; total_amount?: st
 type FeaturedRoute = { origin_city: string; destination_city: string; next_departure: string; trip_count: number };
 
 function localDate(offsetDays = 0): string {
-  const date = new Date();
-  date.setDate(date.getDate() + offsetDays);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const date = new Date(Date.now() + 7 * 3600000);
+  date.setUTCDate(date.getUTCDate() + offsetDays);
+  return date.toISOString().slice(0, 10);
+}
+
+export function vietnamDate(value: string): string {
+  return new Date(Date.parse(value) + 7 * 3600000).toISOString().slice(0, 10);
 }
 
 @Component({
@@ -134,7 +138,7 @@ export class BookingSearch implements OnInit, OnChanges {
 
   async chooseRoute(route: FeaturedRoute): Promise<void> {
     this.from = route.origin_city; this.to = route.destination_city;
-    this.travelDate = route.next_departure.slice(0, 10);
+    this.travelDate = vietnamDate(route.next_departure);
     await this.search();
   }
 

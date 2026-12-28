@@ -7,7 +7,7 @@ using Npgsql;
 
 public sealed class SeatReservationGrpcService(NpgsqlDataSource db, SeatRedisLock seatLock) : SeatReservation.SeatReservationBase
 {
-    private static readonly TimeSpan HoldTtl = TimeSpan.FromMinutes(40);
+    private static readonly TimeSpan HoldTtl = TripSalePolicy.HoldDuration;
 
     public override async Task<HoldReply> HoldSeats(HoldSeatsRequest request, ServerCallContext context)
     {
@@ -165,9 +165,10 @@ public sealed class SeatReservationGrpcService(NpgsqlDataSource db, SeatRedisLoc
             await reader.DisposeAsync();
             var nextStatus = expired ? "EXPIRED" : commit ? "COMMITTED" : "RELEASED";
             await using var seats = new NpgsqlCommand(commit && !expired
-                ? "UPDATE trip_seats SET status='BOOKED',hold_id=NULL WHERE hold_id=@hold AND status='HELD'"
-                : "UPDATE trip_seats SET status='AVAILABLE',hold_id=NULL WHERE hold_id=@hold AND status='HELD'", connection, transaction);
+                ? "UPDATE trip_seats SET status='BOOKED',hold_id=NULL,booking_id=@booking WHERE hold_id=@hold AND status='HELD'"
+                : "UPDATE trip_seats SET status='AVAILABLE',hold_id=NULL,booking_id=NULL WHERE hold_id=@hold AND status='HELD'", connection, transaction);
             seats.Parameters.AddWithValue("hold", holdId);
+            seats.Parameters.AddWithValue("booking", bookingId);
             await seats.ExecuteNonQueryAsync(context.CancellationToken);
             await using var update = new NpgsqlCommand("UPDATE seat_holds SET status=@status WHERE id=@hold", connection, transaction);
             update.Parameters.AddWithValue("status", nextStatus);

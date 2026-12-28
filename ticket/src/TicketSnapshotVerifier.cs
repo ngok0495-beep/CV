@@ -21,7 +21,7 @@ public sealed class TicketSnapshotVerifier(NpgsqlDataSource db, BookingQuery.Boo
         var pending = new List<(long Id, long BookingId, long ItemId, long UserId, long TripId, string Seat)>();
         await using (var select = db.CreateCommand("""
             SELECT id,booking_id,booking_item_id,user_id,trip_id,seat_code
-            FROM tickets WHERE booking_verified_at IS NULL ORDER BY id LIMIT 20
+            FROM tickets WHERE booking_verified_at IS NULL AND status='ISSUED' ORDER BY id LIMIT 20
             """))
         await using (var reader = await select.ExecuteReaderAsync(token))
             while (await reader.ReadAsync(token)) pending.Add((reader.GetInt64(0),reader.GetInt64(1),

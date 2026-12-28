@@ -30,6 +30,7 @@ public static class BookingCommands
     public static void Map(WebApplication app)
     {
         app.MapPost("/bookings", Create);
+        app.MapGet("/bookings/me", GetMine);
         app.MapGet("/bookings/{id:long}", Get);
         app.MapPost("/bookings/{id:long}/checkout", Checkout);
         app.MapPost("/employee/bookings", EmployeeCreate);
@@ -74,6 +75,12 @@ public static class BookingCommands
         await using (var connection = await db.OpenConnectionAsync())
         await using (var transaction = await connection.BeginTransactionAsync())
         {
+            // Serialize creates for one customer across Booking replicas before counting active holds.
+            await using (var actorLock = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@actor)", connection, transaction))
+            {
+                actorLock.Parameters.AddWithValue("actor", actor);
+                await actorLock.ExecuteNonQueryAsync();
+            }
             await using (var insert = new NpgsqlCommand("""
                 INSERT INTO bookings(user_id,trip_id,total_amount,status,hold_operation_id,created_by_employee_id,operator_id)
                 VALUES (@actor,@trip,0,'PENDING_HOLD',@operation,@employee,@operator) RETURNING id
@@ -115,6 +122,15 @@ public static class BookingCommands
             }
             if (replayBookingId is null)
             {
+                await using var activeHolds = new NpgsqlCommand("""
+                    SELECT count(*) FROM bookings
+                    WHERE user_id=@actor AND (
+                        status='PENDING_HOLD' OR
+                        (status='AWAITING_PAYMENT' AND hold_expires_at > now()))
+                    """, connection, transaction);
+                activeHolds.Parameters.AddWithValue("actor", actor);
+                if ((long)(await activeHolds.ExecuteScalarAsync())! > 3)
+                    return Results.Conflict(new { error = "A customer may hold at most 3 active bookings" });
                 await using var saga = new NpgsqlCommand("""
                     INSERT INTO booking_saga_states(booking_id,operation_id,request_payload,state,correlation_id)
                     VALUES (@booking,@operation,@payload,'PENDING_HOLD',@correlation)
@@ -144,6 +160,19 @@ public static class BookingCommands
         if (value is null) return Results.NotFound();
         if ((long)value != actor) return Results.Forbid();
         return await Response(db, id, created: false);
+    }
+
+    private static async Task<IResult> GetMine(HttpRequest request, NpgsqlDataSource db, IHttpClientFactory clients)
+    {
+        if (!TryActor(request, out var actor))
+            return request.HttpContext.User.Identity?.IsAuthenticated == true ? Results.Forbid() : Results.Challenge();
+        if (!await ServiceSessionValidation.IsActiveAsync(request, clients)) return Results.Challenge();
+        await using var command = db.CreateCommand("""
+            SELECT id,trip_id,total_amount,status,hold_expires_at,created_at,payment_id
+            FROM bookings WHERE user_id=@actor ORDER BY created_at DESC,id DESC LIMIT 100
+            """);
+        command.Parameters.AddWithValue("actor", actor);
+        return Results.Ok(await ApiHost.ReadRows(command));
     }
 
     private static async Task<IResult> Checkout(HttpRequest request, long id, NpgsqlDataSource db, IHttpClientFactory clients)

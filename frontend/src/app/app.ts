@@ -11,6 +11,7 @@ type EmployeeTrip = { id: string; origin_city: string; destination_city: string;
 type Shift = { id: string; starts_at: string; ends_at: string; status: string };
 type CounterBooking = { id: string; trip_id: string; status: string; total_amount: string };
 type UserTicket = { id: string; trip_id: string; seat_code: string; status: string };
+type UserBooking = { id: string; trip_id: string; total_amount: string; status: string; created_at: string };
 type UserProfile = { email: string; full_name: string; phone: string | null; address: string | null };
 type TrackingAction = { actor_id: number; actor_role: string; action: string; created_at: string };
 type RevenueRow = { currency: string; gross_amount: string; refunded_amount: string; net_amount: string; };
@@ -20,6 +21,10 @@ type AuditRow = { id: string; source: string; actor_id: string; actor_role: stri
   resource: string; target_id: string | null; status_code: number; correlation_id: string; occurred_at: string };
 type StoredSession = { token: string; expiresAt: number };
 const sessionKey = 'busbooking.webSession';
+
+class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
 
 @Component({
   selector: 'app-root',
@@ -51,6 +56,7 @@ export class App implements OnInit, OnDestroy {
   employeeShifts: Shift[] = [];
   counterBookings: CounterBooking[] = [];
   userTickets: UserTicket[] = [];
+  userBookings: UserBooking[] = [];
   userProfile: UserProfile | null = null;
   profileName = '';
   profilePhone = '';
@@ -129,7 +135,11 @@ export class App implements OnInit, OnDestroy {
         await this.api(account.role === 'DRIVER' ? '/drivers/me' : '/employees/me');
       if (this.token !== saved.token) return;
       await this.refresh();
-    } catch { if (this.token === saved.token) this.logout(); }
+    } catch (error) {
+      if (this.token !== saved.token) return;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) this.logout();
+      else this.message = 'Dịch vụ tạm thời chưa sẵn sàng. Vui lòng thử tải lại trang.';
+    }
   }
 
   private async api(path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> {
@@ -139,7 +149,7 @@ export class App implements OnInit, OnDestroy {
       ...(key ? { 'Idempotency-Key': key } : {}),
     }, body: body ? JSON.stringify(body) : undefined });
     const data = await response.json().catch(() => null);
-    if (!response.ok) throw new Error((data as { error?: string } | null)?.error || `HTTP ${response.status}`);
+    if (!response.ok) throw new ApiError(response.status, (data as { error?: string } | null)?.error || `HTTP ${response.status}`);
     return data;
   }
 
@@ -187,13 +197,14 @@ export class App implements OnInit, OnDestroy {
         return;
       }
       if (this.role === 'USER') {
-        const [profile, tickets] = await Promise.all([this.api('/users/me'), this.api('/tickets/me')]);
+        const [profile, tickets, bookings] = await Promise.all([this.api('/users/me'), this.api('/tickets/me'), this.api('/bookings/me')]);
         this.userProfile = profile as UserProfile;
         this.profileName = this.userProfile.full_name;
         this.profilePhone = this.userProfile.phone ?? '';
         this.profileAddress = this.userProfile.address ?? '';
         this.profileEmail = this.userProfile.email;
         this.userTickets = tickets as UserTicket[];
+        this.userBookings = bookings as UserBooking[];
         if (!this.userTripId && this.userTickets.length) this.userTripId = Number(this.userTickets[0].trip_id);
         if (this.userTripId) void this.watchTrip(this.userTripId);
         return;
@@ -511,7 +522,7 @@ export class App implements OnInit, OnDestroy {
     this.sessionTimer = null;
   }
 
-  logout(): void { this.clearSessionTimer(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
+  logout(): void { this.clearSessionTimer(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userBookings = []; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true; this.message = '';
     try { await action(); } catch (error) { this.message = this.error(error); }

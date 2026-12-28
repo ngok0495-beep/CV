@@ -29,6 +29,22 @@ public sealed class TripOperationsInbox : IOutboxBusinessHandler
             command.Parameters.AddWithValue("at", message.OccurredAt.UtcDateTime);
             await command.ExecuteNonQueryAsync();
         }
+        else if (message.Source == "booking" && message.Type == "booking.refunded")
+        {
+            var bookingId = long.Parse(message.Payload.GetProperty("booking_id").ToString(), System.Globalization.CultureInfo.InvariantCulture);
+            var tripId = long.Parse(message.Payload.GetProperty("trip_id").ToString(), System.Globalization.CultureInfo.InvariantCulture);
+            if (bookingId != message.AggregateId || bookingId < 1 || tripId < 1)
+                throw new InvalidOperationException("Invalid refunded booking event");
+            await using var release = new NpgsqlCommand("""
+                UPDATE trip_seats AS seat SET status='AVAILABLE',booking_id=NULL
+                FROM trips AS trip WHERE seat.trip_id=trip.id AND trip.id=@trip
+                  AND seat.booking_id=@booking AND seat.status='BOOKED'
+                  AND trip.status='SCHEDULED' AND trip.departure_time>now()
+                """, connection, transaction);
+            release.Parameters.AddWithValue("trip", tripId);
+            release.Parameters.AddWithValue("booking", bookingId);
+            await release.ExecuteNonQueryAsync();
+        }
         else if (message.Source == "ticket" && message.Type is "boarding.opened" or "boarding.closed")
         {
             var trip = message.AggregateId;

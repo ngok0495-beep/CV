@@ -76,6 +76,7 @@ async Task<IResult> ListUsers(HttpRequest request, NpgsqlDataSource db, IHttpCli
     {
         if (request.HttpContext.User.Identity?.IsAuthenticated != true) return Results.Challenge();
         if (!request.HttpContext.User.IsInRole("ADMIN")) return Results.Forbid();
+        if (request.HttpContext.User.HasClaim("pwd_change", "true")) return Results.Forbid();
         if (!await ActiveSession(request, clients)) return Results.Challenge();
     }
     var limit = 50;
@@ -97,6 +98,7 @@ app.MapGet("/users/{id}", async Task<IResult> (HttpRequest request, string id, N
         var ownProfile = long.TryParse(request.HttpContext.User.FindFirst("sub")?.Value, out var subjectId) && subjectId == userId;
         if (!request.HttpContext.User.IsInRole("ADMIN") && !ownProfile)
             return Results.Forbid();
+        if (request.HttpContext.User.IsInRole("ADMIN") && request.HttpContext.User.HasClaim("pwd_change", "true")) return Results.Forbid();
         if (!await ActiveSession(request, clients)) return Results.Challenge();
     }
     await using var command = db.CreateCommand("SELECT id, email, phone, full_name, role, created_at FROM user_profiles WHERE id = @id");

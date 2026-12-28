@@ -12,6 +12,7 @@ public static class StaffAccess
     {
         if (request.HttpContext.User.Identity?.IsAuthenticated != true) return Results.Challenge();
         if (!request.HttpContext.User.IsInRole(role)) return Results.Forbid();
+        if (request.HttpContext.User.HasClaim("pwd_change", "true")) return Results.Forbid();
         return await ServiceSessionValidation.IsActiveAsync(request, clients) ? null : Results.Challenge();
     }
 

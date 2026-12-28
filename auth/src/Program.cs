@@ -71,7 +71,7 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
-        $"{context.Connection.RemoteIpAddress}:{context.Request.Path}",
+        $"{ClientAddress.FromTrustedProxy(context)}:{context.Request.Path}",
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,

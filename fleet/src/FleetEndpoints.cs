@@ -252,9 +252,7 @@ public static class FleetEndpoints
 
     private static async Task<IResult?> AdminError(HttpRequest request, IHttpClientFactory clients)
     {
-        if (request.HttpContext.User.Identity?.IsAuthenticated != true) return Results.Challenge();
-        if (!request.HttpContext.User.IsInRole("ADMIN")) return Results.Forbid();
-        return await ServiceSessionValidation.IsActiveAsync(request, clients) ? null : Results.Challenge();
+        return await StaffAccess.RequireAsync(request, clients, "ADMIN");
     }
     private static Metadata Key() => new() { { "x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY")! } };
 }

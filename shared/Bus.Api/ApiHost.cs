@@ -63,6 +63,11 @@ public static class ApiHost
         app.Use(async (context, next) =>
         {
             try { await next(context); }
+            catch (SessionServiceUnavailableException)
+            {
+                context.Response.StatusCode = 503;
+                await context.Response.WriteAsJsonAsync(new { error = "Authentication service unavailable" });
+            }
             catch (PostgresException error) when (error.SqlState == "23505")
             {
                 context.Response.StatusCode = 409;
@@ -71,7 +76,7 @@ public static class ApiHost
             catch (PostgresException error) when (new[] { "23503", "23514", "23502", "22P02", "22007", "22008", "22003", "22001" }.Contains(error.SqlState))
             {
                 context.Response.StatusCode = 400;
-                await context.Response.WriteAsJsonAsync(new { error = "Database constraint failed", detail = error.Detail ?? error.MessageText });
+                await context.Response.WriteAsJsonAsync(new { error = "Database constraint failed" });
             }
             catch (JsonException)
             {

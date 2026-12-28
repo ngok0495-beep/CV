@@ -157,7 +157,16 @@
       }
     </section>
     <div class="heading" id="my-tickets"><h1>Vé &amp; hành trình của bạn</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
-    <section class="card"><p class="hint">Chọn một vé hợp lệ bên dưới để xem vị trí xe mô phỏng theo thời gian thực.</p>
+    <section class="card"><h2>Lịch sử đặt vé</h2>
+      @for (booking of userBookings; track booking.id) {
+        <div class="assignment">
+          <strong>Đơn #{{ booking.id }} · Chuyến #{{ booking.trip_id }}</strong>
+          <span>{{ booking.created_at | date:'short' }} · {{ +booking.total_amount | number:'1.0-0' }} đ</span>
+          <small>Trạng thái: {{ booking.status }}</small>
+        </div>
+      } @empty { <p class="hint">Bạn chưa có đơn đặt vé nào.</p> }
+      <h2>Vé đã phát hành</h2>
+      <p class="hint">Chọn một vé hợp lệ bên dưới để xem vị trí xe mô phỏng theo thời gian thực.</p>
       @for (ticket of userTickets; track ticket.id) {
         <button class="assignment" type="button" (click)="chooseUserTicket(ticket)" [class.active]="userTripId === +ticket.trip_id">
           <strong>Chuyến #{{ ticket.trip_id }} · Ghế {{ ticket.seat_code }}</strong><small>Trạng thái vé: {{ ticket.status }}</small>

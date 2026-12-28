@@ -98,7 +98,18 @@ public sealed class BookingPaymentReconciler(NpgsqlDataSource db, SeatReservatio
             throw new InvalidOperationException("Payment amount or currency differs from booking");
         if (item.Status == "REFUNDED")
         {
-            if (status != "CONFIRMED" && status != "REFUNDED") await UpdateBooking(item, "REFUNDED", token);
+            if (status == "AWAITING_PAYMENT" && holdId is not null && operationId is not null)
+            {
+                try
+                {
+                    await trip.ReleaseHoldAsync(new ChangeHoldRequest { OperationId = operationId.Value.ToString(),
+                        HoldId = holdId.Value.ToString(), BookingId = item.BookingId.ToString(CultureInfo.InvariantCulture) },
+                        Key(), deadline: DateTime.UtcNow.AddSeconds(4), cancellationToken: token);
+                }
+                catch (RpcException error) when (error.StatusCode is StatusCode.FailedPrecondition or StatusCode.NotFound)
+                { /* A concurrent commit or expired hold is reconciled by booking.refunded. */ }
+            }
+            if (status != "REFUNDED") await UpdateBooking(item, "REFUNDED", token);
             await MarkProcessed(item.Id, token);
             return;
         }
@@ -178,6 +189,10 @@ public sealed class BookingPaymentReconciler(NpgsqlDataSource db, SeatReservatio
                     item.BookingId, new { booking_id = item.BookingId, user_id = rows[0]["user_id"],
                         trip_id = rows[0]["trip_id"], items = confirmedItems });
             }
+            if (next == "REFUNDED")
+                await OutboxInfrastructure.EnqueueAsync(connection, transaction, "booking", "booking.refunded",
+                    item.BookingId, new { booking_id = item.BookingId, trip_id = rows[0]["trip_id"],
+                        user_id = rows[0]["user_id"] });
         }
         await transaction.CommitAsync(token);
     }

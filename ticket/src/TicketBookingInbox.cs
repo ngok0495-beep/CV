@@ -15,9 +15,31 @@ public sealed class TicketBookingInbox : IOutboxBusinessHandler
 
     public async Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message)
     {
-        if (message.Source != "booking" || message.Type != "booking.confirmed") return;
+        if (message.Source != "booking" || message.Type is not ("booking.confirmed" or "booking.refunded")) return;
         var payload = message.Payload;
         var bookingId = long.Parse(payload.GetProperty("booking_id").ToString(), CultureInfo.InvariantCulture);
+        if (bookingId != message.AggregateId || bookingId < 1)
+            throw new InvalidOperationException("Invalid booking event");
+        await using (var guard = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@booking)", connection, transaction))
+        {
+            guard.Parameters.AddWithValue("booking", bookingId);
+            await guard.ExecuteNonQueryAsync();
+        }
+        if (message.Type == "booking.refunded")
+        {
+            await using var mark = new NpgsqlCommand("INSERT INTO refunded_bookings(booking_id) VALUES (@booking) ON CONFLICT DO NOTHING", connection, transaction);
+            mark.Parameters.AddWithValue("booking", bookingId);
+            await mark.ExecuteNonQueryAsync();
+            await using var voidTickets = new NpgsqlCommand("UPDATE tickets SET status='VOIDED' WHERE booking_id=@booking AND status<>'VOIDED'", connection, transaction);
+            voidTickets.Parameters.AddWithValue("booking", bookingId);
+            await voidTickets.ExecuteNonQueryAsync();
+            return;
+        }
+        await using (var refunded = new NpgsqlCommand("SELECT 1 FROM refunded_bookings WHERE booking_id=@booking", connection, transaction))
+        {
+            refunded.Parameters.AddWithValue("booking", bookingId);
+            if (await refunded.ExecuteScalarAsync() is not null) return;
+        }
         var userId = long.Parse(payload.GetProperty("user_id").ToString(), CultureInfo.InvariantCulture);
         var tripId = long.Parse(payload.GetProperty("trip_id").ToString(), CultureInfo.InvariantCulture);
         var items = payload.GetProperty("items");

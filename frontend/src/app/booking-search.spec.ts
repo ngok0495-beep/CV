@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { BookingSearch } from './booking-search';
+import { BookingSearch, vietnamDate } from './booking-search';
 
 describe('BookingSearch', () => {
+  it('uses Vietnam time for a route departing after UTC midnight', () => {
+    expect(vietnamDate('2026-12-31T18:30:00Z')).toBe('2027-01-01');
+  });
   it('finds a live route, loads seats and calculates the selected fare', async () => {
     const nextDeparture = new Date(Date.now() + 2 * 86400000).toISOString();
     const route = { origin_city: 'Hà Nội', destination_city: 'Hải Phòng', next_departure: nextDeparture, trip_count: 1 };

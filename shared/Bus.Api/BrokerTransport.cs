@@ -60,7 +60,7 @@ public sealed class BrokerInboxConsumer(NpgsqlDataSource db, IOutboxBusinessHand
         var interested = settings.Source switch
         {
             "booking" => message.Source == "payment" && message.Type.StartsWith("payment.", StringComparison.Ordinal),
-            "ticket" => message.Source == "booking" && message.Type == "booking.confirmed",
+            "ticket" => message.Source == "booking" && message.Type is "booking.confirmed" or "booking.refunded",
             "notification" => message.Source == "ticket" && message.Type == "ticket.issued",
             "tracking" => message.Source == "trip" && message.Type is "trip.departed" or "trip.completed" or "trip.cancelled",
             "reporting" => (message.Source == "payment" && message.Type is "payment.succeeded" or "payment.refunded")

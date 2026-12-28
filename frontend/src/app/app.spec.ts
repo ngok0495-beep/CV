@@ -46,6 +46,17 @@ describe('App', () => {
     expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
   });
 
+  it('shows booking history separately from issued tickets', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.token = 'synthetic-token'; app.role = 'USER';
+    app.userBookings = [{ id: '91', trip_id: '42', total_amount: '150000', status: 'REFUNDED', created_at: '2026-12-28T00:00:00Z' }];
+    fixture.detectChanges();
+    const history = fixture.nativeElement.querySelector('#my-tickets')?.nextElementSibling as HTMLElement;
+    expect(history.textContent).toContain('Đơn #91');
+    expect(history.textContent).toContain('REFUNDED');
+  });
+
   it('saves only the requested profile fields and starts verified email change', async () => {
     const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
     (window.fetch as jasmine.Spy).and.callFake(async (input, init) => {
@@ -124,5 +135,17 @@ describe('App', () => {
     expect(fetchSpy.calls.allArgs().filter(args => String(args[0]) === '/auth/login').length).toBe(1);
     reloaded.componentInstance.logout();
     expect(sessionStorage.getItem('busbooking.webSession')).toBeNull();
+  });
+
+  it('keeps the saved session when Auth is temporarily unavailable', async () => {
+    sessionStorage.setItem('busbooking.webSession', JSON.stringify({ token: 'saved-token', expiresAt: Date.now() + 3600000 }));
+    (window.fetch as jasmine.Spy).and.returnValue(Promise.resolve(new Response(JSON.stringify({ error: 'Authentication service unavailable' }), { status: 503 })));
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    for (let attempt = 0; attempt < 50 && !fixture.componentInstance.message; attempt++)
+      await new Promise(resolve => setTimeout(resolve, 20));
+    expect(fixture.componentInstance.token).toBe('saved-token');
+    expect(sessionStorage.getItem('busbooking.webSession')).toContain('saved-token');
+    fixture.destroy();
   });
 });

@@ -249,9 +249,9 @@ services:
       DATABASE_URL: Host=postgres;Port=5432;Database=booking_db;Username=booking_service;Password=${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
       AUDIT_SERVICE_URL: http://audit-api:3000
-      OUTBOX_TARGETS: http://payment-api:3000/internal/events,http://ticket-api:3000/internal/events
-      OUTBOX_BROKER_TYPES: booking.confirmed,bookings.upserted
-      OUTBOX_DUAL_TYPES: bookings.upserted
+      OUTBOX_TARGETS: http://payment-api:3000/internal/events,http://ticket-api:3000/internal/events,http://trip-api:3000/internal/events
+      OUTBOX_BROKER_TYPES: booking.confirmed,booking.refunded,bookings.upserted
+      OUTBOX_DUAL_TYPES: booking.refunded,bookings.upserted
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}

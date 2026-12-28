@@ -12,6 +12,7 @@ public sealed class TrackingAccess(TripQuery.TripQueryClient trips, AssignmentQu
     {
         if (tripId < 1) return Results.BadRequest();
         if (request.HttpContext.User.Identity?.IsAuthenticated != true) return Results.Challenge();
+        if (request.HttpContext.User.HasClaim("pwd_change", "true")) return Results.Forbid();
         if (!await ServiceSessionValidation.IsActiveAsync(request, clients)) return Results.Challenge();
         AssignmentTripSnapshot trip;
         try { trip = await trips.GetAssignmentTripSnapshotAsync(new() { TripId = tripId },

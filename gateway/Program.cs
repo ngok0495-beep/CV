@@ -1,6 +1,8 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
+using Bus.Api;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -32,12 +34,12 @@ builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("public", rule =>
-    {
-        rule.PermitLimit = 1800; // 30 req/s allows headroom above the 20 req/s demo workload.
-        rule.Window = TimeSpan.FromMinutes(1);
-        rule.QueueLimit = 0;
-    });
+    options.AddPolicy("public", context => RateLimitPartition.GetFixedWindowLimiter(
+        ClientAddress.FromTrustedProxy(context), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 1800, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
+            AutoReplenishment = true
+        }));
 });
 builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 

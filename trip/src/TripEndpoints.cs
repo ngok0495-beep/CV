@@ -27,9 +27,8 @@ public static class TripEndpoints
         NpgsqlDataSource db, RouteQuery.RouteQueryClient catalog, VehicleQuery.VehicleQueryClient fleet,
         IHttpClientFactory clients)
     {
-        if (request.HttpContext.User.Identity?.IsAuthenticated != true) return Results.Challenge();
-        if (!request.HttpContext.User.IsInRole("ADMIN")) return Results.Forbid();
-        if (!await ServiceSessionValidation.IsActiveAsync(request, clients)) return Results.Challenge();
+        var accessError = await StaffAccess.RequireAsync(request, clients, "ADMIN");
+        if (accessError is not null) return accessError;
         if (input.RouteId < 1 || input.BusId < 1 || input.DepartureTime.ToUniversalTime() < DateTimeOffset.UtcNow.AddMinutes(5)
             || input.BasePrice <= 0 || input.BasePrice > 9999999999m || decimal.Truncate(input.BasePrice) != input.BasePrice)
             return Results.BadRequest(new { error = "Invalid trip" });
@@ -122,7 +121,7 @@ public static class TripEndpoints
             SELECT origin_city, destination_city, min(departure_time) AS next_departure,
                    count(*)::integer AS trip_count
             FROM trips
-            WHERE status='SCHEDULED' AND departure_time > now()
+            WHERE status='SCHEDULED' AND departure_time > now() + interval '40 minutes'
               AND origin_city IS NOT NULL AND destination_city IS NOT NULL
             GROUP BY origin_city, destination_city
             ORDER BY next_departure LIMIT 100
@@ -141,13 +140,13 @@ public static class TripEndpoints
             || (request.Query.ContainsKey("passengers") && !int.TryParse(request.Query["passengers"], out passengers))
             || passengers is < 1 or > 4)
             return Results.BadRequest(new { error = "Invalid search criteria" });
-        var start = new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var start = TripSalePolicy.VietnamDayStartUtc(date);
         await using var command = db.CreateCommand("""
             SELECT t.id, t.route_id, t.bus_id, t.origin_city, t.destination_city,
                 t.departure_time, t.arrival_time, t.base_price, t.route_version, t.bus_version,
                 (SELECT count(*)::integer FROM trip_seats s WHERE s.trip_id = t.id AND s.status = 'AVAILABLE') AS available_seats
             FROM trips t
-            WHERE t.status = 'SCHEDULED' AND t.departure_time > now()
+            WHERE t.status = 'SCHEDULED' AND t.departure_time > now() + interval '40 minutes'
               AND lower(t.origin_city) = lower(@origin)
               AND lower(t.destination_city) = lower(@destination)
               AND t.departure_time >= @start AND t.departure_time < @end
@@ -165,7 +164,7 @@ public static class TripEndpoints
     private static async Task<IResult> GetSeats(long id, NpgsqlDataSource db)
     {
         if (id < 1) return Results.BadRequest(new { error = "Invalid trip id" });
-        await using var trip = db.CreateCommand("SELECT 1 FROM trips WHERE id = @id AND status = 'SCHEDULED' AND departure_time > now()");
+        await using var trip = db.CreateCommand("SELECT 1 FROM trips WHERE id = @id AND status = 'SCHEDULED' AND departure_time > now() + interval '40 minutes'");
         trip.Parameters.AddWithValue("id", id);
         if (await trip.ExecuteScalarAsync() is null) return Results.NotFound();
         await using var command = db.CreateCommand("SELECT seat_code, price, status FROM trip_seats WHERE trip_id = @id ORDER BY seat_code");

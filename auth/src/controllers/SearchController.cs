@@ -73,7 +73,7 @@ public sealed class SearchController(IHttpClientFactory clients) : ControllerBas
                         !decimal.TryParse(Text(item, "base_price"), NumberStyles.Number, CultureInfo.InvariantCulture, out var price))
                         return null;
                     var seats = availableSeats.GetValueOrDefault(Text(item, "id"));
-                    if (seats < passengers || departure <= DateTimeOffset.UtcNow ||
+                    if (seats < passengers || departure <= DateTimeOffset.UtcNow.AddMinutes(40) ||
                         DateOnly.FromDateTime(departure.ToOffset(LocalOffset).DateTime) != day ||
                         !Matches(start, origin) || !Matches(end, destination)) return null;
                     return new
