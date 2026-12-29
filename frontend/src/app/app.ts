@@ -56,6 +56,10 @@ export class App implements OnInit, OnDestroy {
   employeeShifts: Shift[] = [];
   counterBookings: CounterBooking[] = [];
   userTickets: UserTicket[] = [];
+  selectedTicketId = '';
+  ticketQrUrl = '';
+  ticketQrError = '';
+  private ticketQrRequest = 0;
   userBookings: UserBooking[] = [];
   userProfile: UserProfile | null = null;
   profileName = '';
@@ -204,6 +208,8 @@ export class App implements OnInit, OnDestroy {
         this.profileAddress = this.userProfile.address ?? '';
         this.profileEmail = this.userProfile.email;
         this.userTickets = tickets as UserTicket[];
+        if (this.selectedTicketId && !this.userTickets.some(item => item.id === this.selectedTicketId && item.status === 'ISSUED'))
+          this.clearTicketQr();
         this.userBookings = bookings as UserBooking[];
         if (!this.userTripId && this.userTickets.length) this.userTripId = Number(this.userTickets[0].trip_id);
         if (this.userTripId) void this.watchTrip(this.userTripId);
@@ -279,7 +285,38 @@ export class App implements OnInit, OnDestroy {
     } catch (error) { this.message = this.error(error); }
   }
   chooseEmployeeTrip(item: EmployeeTrip): void { this.employeeTripId = Number(item.id); this.shiftReport = null; void this.watchTrip(this.employeeTripId); }
-  chooseUserTicket(item: UserTicket): void { this.userTripId = Number(item.trip_id); void this.watchTrip(this.userTripId); }
+  async chooseUserTicket(item: UserTicket): Promise<void> {
+    this.userTripId = Number(item.trip_id);
+    void this.watchTrip(this.userTripId);
+    this.clearTicketQr();
+    this.selectedTicketId = item.id;
+    const requestId = this.ticketQrRequest;
+    if (item.status !== 'ISSUED') {
+      this.ticketQrError = 'Vé này không còn QR hợp lệ.';
+      return;
+    }
+    try {
+      const response = await fetch(`/tickets/${item.id}/qr`, {
+        cache: 'no-store', headers: { authorization: `Bearer ${this.token}` },
+      });
+      if (!response.ok) throw new ApiError(response.status, `Không thể tải QR (HTTP ${response.status}).`);
+      const qr = await response.blob();
+      if (!qr.type.startsWith('image/svg+xml') || qr.size > 128 * 1024)
+        throw new Error('Định dạng QR không hợp lệ.');
+      if (requestId !== this.ticketQrRequest || !this.token) return;
+      this.ticketQrUrl = URL.createObjectURL(qr);
+    } catch (error) {
+      if (requestId === this.ticketQrRequest) this.ticketQrError = this.error(error);
+    }
+  }
+
+  private clearTicketQr(): void {
+    this.ticketQrRequest++;
+    if (this.ticketQrUrl) URL.revokeObjectURL(this.ticketQrUrl);
+    this.ticketQrUrl = '';
+    this.ticketQrError = '';
+    this.selectedTicketId = '';
+  }
   chooseAdminTrip(): void { if (this.adminTripId > 0) { void this.watchTrip(Number(this.adminTripId)); void this.loadAdminActions(); } }
 
   private adminPeriod(): string {
@@ -410,7 +447,7 @@ export class App implements OnInit, OnDestroy {
     if (hub) await hub.stop();
   }
 
-  ngOnDestroy(): void { this.clearSessionTimer(); void this.stopTracking(); }
+  ngOnDestroy(): void { this.clearSessionTimer(); this.clearTicketQr(); void this.stopTracking(); }
   chooseShift(item: Shift): void { this.selectedShiftId = Number(item.id); this.shiftReport = null; }
 
   async assignmentAction(action: 'accept' | 'decline'): Promise<void> {
@@ -522,7 +559,7 @@ export class App implements OnInit, OnDestroy {
     this.sessionTimer = null;
   }
 
-  logout(): void { this.clearSessionTimer(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userBookings = []; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
+  logout(): void { this.clearSessionTimer(); this.clearTicketQr(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userBookings = []; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true; this.message = '';
     try { await action(); } catch (error) { this.message = this.error(error); }

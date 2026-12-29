@@ -515,6 +515,23 @@ li {
   border-radius: 14px;
 }
 
+.ticket-qr {
+  display: grid;
+  justify-items: start;
+  gap: .65rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-soft);
+}
+
+.ticket-qr img {
+  max-width: 100%;
+  background: white;
+  border-radius: 8px;
+}
+
 .tracking h3 {
   margin-top: 0;
 }

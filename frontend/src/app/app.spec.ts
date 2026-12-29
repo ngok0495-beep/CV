@@ -57,6 +57,31 @@ describe('App', () => {
     expect(history.textContent).toContain('REFUNDED');
   });
 
+  it('loads an issued ticket QR with the owner token and revokes it on logout', async () => {
+    const fetchSpy = window.fetch as jasmine.Spy;
+    fetchSpy.and.callFake(async input => String(input) === '/tickets/12/qr'
+      ? new Response('<svg xmlns="http://www.w3.org/2000/svg"></svg>', {
+          status: 200, headers: { 'content-type': 'image/svg+xml' },
+        })
+      : new Response('[]', { status: 200 }));
+    const create = spyOn(URL, 'createObjectURL').and.returnValue('blob:synthetic-qr');
+    const revoke = spyOn(URL, 'revokeObjectURL');
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.token = 'synthetic-token'; app.role = 'USER';
+    spyOn<any>(app, 'watchTrip').and.resolveTo();
+    await app.chooseUserTicket({ id: '12', trip_id: '42', seat_code: 'A1', status: 'ISSUED' });
+    fixture.detectChanges();
+    expect(fetchSpy.calls.allArgs().some(args => String(args[0]) === '/tickets/12/qr'
+      && ((args[1] as RequestInit).headers as Record<string, string>)?.['authorization'] === 'Bearer synthetic-token')).toBeTrue();
+    expect(create).toHaveBeenCalled();
+    const qrImage = fixture.nativeElement.querySelector('.ticket-qr img') as HTMLImageElement;
+    expect(qrImage).toBeTruthy();
+    expect(qrImage.getAttribute('src')).toBe('blob:synthetic-qr');
+    app.logout();
+    expect(revoke).toHaveBeenCalledWith('blob:synthetic-qr');
+  });
+
   it('saves only the requested profile fields and starts verified email change', async () => {
     const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
     (window.fetch as jasmine.Spy).and.callFake(async (input, init) => {

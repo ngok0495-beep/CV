@@ -172,6 +172,17 @@
           <strong>Chuyến #{{ ticket.trip_id }} · Ghế {{ ticket.seat_code }}</strong><small>Trạng thái vé: {{ ticket.status }}</small>
         </button>
       } @empty { <p class="hint">Bạn chưa có vé nào. Hãy tìm chuyến ở trên để đặt vé nhé.</p> }
+      @if (selectedTicketId) {
+        <div class="ticket-qr" aria-live="polite">
+          @if (ticketQrUrl) {
+            <strong>QR lên xe · Vé #{{ selectedTicketId }}</strong>
+            <img [src]="ticketQrUrl" [alt]="'Mã QR vé #' + selectedTicketId" width="220" height="220">
+            <span class="hint">Xuất trình mã này cho nhân viên khi lên xe.</span>
+          } @else if (ticketQrError) {
+            <p class="stale">{{ ticketQrError }}</p>
+          } @else { <p class="hint">Đang tải mã QR của vé...</p> }
+        </div>
+      }
       @if (userTripId) {
         <section class="tracking"><h2>Vị trí mô phỏng · Simulation</h2>
           <p class="hint">{{ trackingStatus }}. Thời gian dự kiến chỉ mang tính minh họa demo.</p>
