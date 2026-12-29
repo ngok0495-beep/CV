@@ -41,6 +41,9 @@ public static class BookingSchema
             CREATE INDEX IF NOT EXISTS booking_refund_pending_idx ON booking_refund_requests(next_retry_at) WHERE completed_at IS NULL;
             CREATE UNIQUE INDEX IF NOT EXISTS booking_cancel_requests_pending_unique ON booking_cancel_requests(booking_id)
                 WHERE status='PENDING_REVIEW';
+            ALTER TABLE booking_cancel_requests ADD COLUMN IF NOT EXISTS decided_at TIMESTAMPTZ;
+            ALTER TABLE booking_cancel_requests ADD COLUMN IF NOT EXISTS decided_by BIGINT;
+            ALTER TABLE booking_cancel_requests ADD COLUMN IF NOT EXISTS decision_reason VARCHAR(500);
             CREATE TABLE IF NOT EXISTS booking_saga_states (
                 booking_id BIGINT PRIMARY KEY REFERENCES bookings(id), operation_id UUID NOT NULL UNIQUE,
                 request_payload JSONB NOT NULL DEFAULT '{}'::jsonb,

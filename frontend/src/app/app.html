@@ -92,6 +92,21 @@
         } @empty { <li>Chưa có log Tracking cho chuyến này.</li> }</ul>
       }
     </section>
+    <section class="card below"><h2>Yêu cầu hủy vé tại quầy</h2>
+      <p class="hint">Duyệt yêu cầu hợp lệ để hoàn tiền theo cùng chính sách phí hủy của khách.</p>
+      <button type="button" (click)="loadCancelReviews()" [disabled]="busy">Làm mới yêu cầu</button>
+      <label class="below">Lý do từ chối<input name="reviewReason" [(ngModel)]="reviewReason" maxlength="500" placeholder="Nhập trước khi từ chối"></label>
+      <div class="table-scroll below"><table><thead><tr><th>Yêu cầu</th><th>Đơn / chuyến</th><th>Nhân viên</th><th>Lý do</th><th>Trạng thái</th><th>Xử lý</th></tr></thead>
+        <tbody>@for (item of cancelReviews; track item.id) { <tr>
+          <td>#{{ item.id }} · {{ item.requested_at | date:'short' }}</td>
+          <td>#{{ item.booking_id }} / #{{ item.trip_id }} · {{ +item.total_amount | number:'1.0-0' }} đ</td>
+          <td>#{{ item.employee_id }}</td><td>{{ item.reason }}</td><td>{{ item.status }}</td>
+          <td>@if (item.status === 'PENDING_REVIEW') {
+            <button type="button" (click)="reviewCancellation(item, 'approve')" [disabled]="busy">Duyệt và hoàn</button>
+            <button type="button" class="secondary" (click)="reviewCancellation(item, 'reject')" [disabled]="busy || !reviewReason.trim()">Từ chối</button>
+          } @else { {{ item.decision_reason || '—' }} }</td></tr>
+        } @empty { <tr><td colspan="6">Chưa có yêu cầu hủy.</td></tr> }</tbody></table></div>
+    </section>
     <section class="card below"><h2>Báo cáo điều hành</h2>
       <div class="dashboard-filters">
         <label>Từ ngày<input type="date" name="adminFromDate" [(ngModel)]="adminFromDate"></label>

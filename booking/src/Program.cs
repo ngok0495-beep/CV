@@ -61,6 +61,7 @@ await OutboxInfrastructure.InitializeAsync(app);
 await BookingTicketBackfill.EnqueueAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 if (!legacyWrites) BookingCommands.Map(app);
 if (!legacyWrites) BookingCancellation.Map(app);
+if (!legacyWrites) BookingCancelReview.Map(app);
 app.MapGrpcService<BookingQueryGrpcService>();
 app.Run();
 

@@ -10,6 +10,9 @@ type Passenger = { seat_code: string; passenger_name: string | null; status: str
 type EmployeeTrip = { id: string; origin_city: string; destination_city: string; departure_time: string; status: string };
 type Shift = { id: string; starts_at: string; ends_at: string; status: string };
 type CounterBooking = { id: string; trip_id: string; status: string; total_amount: string };
+type CancelReview = { id: string; booking_id: string; employee_id: string; operator_id: string;
+  reason: string; status: string; requested_at: string; decision_reason: string | null;
+  trip_id: string; total_amount: string; booking_status: string };
 type UserTicket = { id: string; trip_id: string; seat_code: string; status: string };
 type UserBooking = { id: string; trip_id: string; total_amount: string; status: string; created_at: string };
 type UserProfile = { email: string; full_name: string; phone: string | null; address: string | null };
@@ -55,6 +58,8 @@ export class App implements OnInit, OnDestroy {
   employeeTrips: EmployeeTrip[] = [];
   employeeShifts: Shift[] = [];
   counterBookings: CounterBooking[] = [];
+  cancelReviews: CancelReview[] = [];
+  reviewReason = '';
   userTickets: UserTicket[] = [];
   selectedTicketId = '';
   ticketQrUrl = '';
@@ -199,6 +204,7 @@ export class App implements OnInit, OnDestroy {
       if (this.role === 'ADMIN') {
         if (this.adminTripId) { await this.loadAdminActions(); void this.watchTrip(this.adminTripId); }
         await this.loadAdminDashboard();
+        await this.loadCancelReviews();
         return;
       }
       if (this.role === 'USER') {
@@ -402,6 +408,24 @@ export class App implements OnInit, OnDestroy {
     } catch (error) { this.message = this.error(error); }
     finally { this.busy = false; }
   }
+  async loadCancelReviews(): Promise<void> {
+    if (this.role !== 'ADMIN') return;
+    try { this.cancelReviews = await this.api('/admin/cancellation-requests') as CancelReview[]; }
+    catch (error) { this.message = this.error(error); }
+  }
+  async reviewCancellation(item: CancelReview, decision: 'approve' | 'reject'): Promise<void> {
+    if (this.role !== 'ADMIN') return;
+    if (decision === 'reject' && !this.reviewReason.trim()) { this.message = 'Nhập lý do từ chối.'; return; }
+    await this.run(async () => {
+      const result = await this.api(`/admin/cancellation-requests/${item.id}/${decision}`, 'POST',
+        decision === 'reject' ? { reason: this.reviewReason.trim() } : undefined) as
+        { fee_vnd?: number; refund_amount_vnd?: number };
+      this.reviewReason = '';
+      await this.loadCancelReviews();
+      this.message = decision === 'approve'
+        ? `Đã duyệt. Phí ${result.fee_vnd} đ, hoàn ${result.refund_amount_vnd} đ.` : 'Đã từ chối yêu cầu.';
+    });
+  }
   async loadAdminActions(): Promise<void> {
     if (!this.adminTripId || this.role !== 'ADMIN') return;
     try { this.adminActions = await this.api(`/api/tracking/trips/${this.adminTripId}/actions`) as TrackingAction[]; }
@@ -581,7 +605,7 @@ export class App implements OnInit, OnDestroy {
     this.sessionTimer = null;
   }
 
-  logout(): void { this.clearSessionTimer(); this.clearTicketQr(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userBookings = []; this.cancelQuote = null; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
+  logout(): void { this.clearSessionTimer(); this.clearTicketQr(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.cancelReviews = []; this.userTickets = []; this.userBookings = []; this.cancelQuote = null; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true; this.message = '';
     try { await action(); } catch (error) { this.message = this.error(error); }
