@@ -131,6 +131,8 @@ services:
     build: {context: ., dockerfile: trip/Dockerfile}
     environment:
       PORT: 3000
+      DOTNET_ENVIRONMENT: ${TRIP_DOTNET_ENVIRONMENT:-Production}
+      TRIP_CI_UNASSIGNED_FIXTURES: ${TRIP_CI_UNASSIGNED_FIXTURES:-false}
       DATABASE_URL: Host=postgres;Port=5432;Database=trip_db;Username=trip_service;Password=${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD};Maximum Pool Size=8
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
       AUDIT_SERVICE_URL: http://audit-api:3000

@@ -120,8 +120,6 @@ public sealed class ReportingInbox : IOutboxBusinessHandler
                 AddOptional(command, "employee", OptionalNumber(fact, "employee_id"));
                 command.Parameters.AddWithValue("amount", Money(fact, "amount"));
                 command.Parameters.AddWithValue("status", String(fact, "status"));
-                command.Parameters.AddWithValue("refunded", fact.TryGetProperty("refunded_amount", out _)
-                    ? Money(fact, "refunded_amount") : String(fact, "status") == "REFUNDED" ? Money(fact, "amount") : 0m);
                 command.Parameters.AddWithValue("created", Date(fact, "created_at").UtcDateTime);
                 break;
             case "payment.succeeded": case "payment.refunded":
@@ -129,6 +127,8 @@ public sealed class ReportingInbox : IOutboxBusinessHandler
                 command.Parameters.AddWithValue("amount", Money(fact, "amount"));
                 command.Parameters.AddWithValue("currency", String(fact, "currency"));
                 command.Parameters.AddWithValue("status", String(fact, "status"));
+                command.Parameters.AddWithValue("refunded", fact.TryGetProperty("refunded_amount", out _)
+                    ? Money(fact, "refunded_amount") : String(fact, "status") == "REFUNDED" ? Money(fact, "amount") : 0m);
                 command.Parameters.Add(new NpgsqlParameter("paid", NpgsqlDbType.TimestampTz)
                 { Value = (object?)OptionalDate(fact, "paid_at")?.UtcDateTime ?? DBNull.Value });
                 break;

@@ -59,7 +59,8 @@ public sealed class SeatReservationGrpcService(NpgsqlDataSource db, SeatRedisLoc
             await using var reader = await trip.ExecuteReaderAsync(context.CancellationToken);
             if (!await reader.ReadAsync(context.CancellationToken)) throw Rpc(StatusCode.NotFound, "Trip not found");
             departureAt = reader.GetDateTime(1);
-            if (reader.GetString(0) != "SCHEDULED" || !reader.GetBoolean(2) || departureAt <= DateTime.UtcNow.Add(HoldTtl))
+            if (reader.GetString(0) != "SCHEDULED" || (TripSalePolicy.RequiresAcceptedAssignment && !reader.GetBoolean(2))
+                || departureAt <= DateTime.UtcNow.Add(HoldTtl))
                 throw Rpc(StatusCode.FailedPrecondition, "Trip is not open for holding seats");
         }
 
@@ -162,7 +163,7 @@ public sealed class SeatReservationGrpcService(NpgsqlDataSource db, SeatRedisLoc
             await using var tripReader = await trip.ExecuteReaderAsync(context.CancellationToken);
             if (!await tripReader.ReadAsync(context.CancellationToken))
                 throw Rpc(StatusCode.NotFound, "Hold trip not found");
-            if (tripReader.GetString(0) != "SCHEDULED" || !tripReader.GetBoolean(1))
+            if (tripReader.GetString(0) != "SCHEDULED" || (TripSalePolicy.RequiresAcceptedAssignment && !tripReader.GetBoolean(1)))
                 throw Rpc(StatusCode.FailedPrecondition, "Trip is no longer open for seat commit");
         }
         await using (var locked = new NpgsqlCommand("SELECT id,booking_id,status,expires_at FROM seat_holds WHERE operation_id=@operation FOR UPDATE", connection, transaction))

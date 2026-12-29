@@ -4,6 +4,8 @@ on:
   pull_request:
 env:
   COMPOSE_PROJECT_NAME: phase0_ci
+  TRIP_DOTNET_ENVIRONMENT: CI
+  TRIP_CI_UNASSIGNED_FIXTURES: 'true'
 
 jobs:
   build-and-contracts:

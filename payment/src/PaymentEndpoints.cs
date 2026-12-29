@@ -354,10 +354,10 @@ public static class PaymentEndpoints
         if (refundAmount <= 0 || refundAmount > amount || refundAmount != decimal.Truncate(refundAmount)) return Results.BadRequest();
         if (status == "REFUNDED")
         {
-            await using var previous = new NpgsqlCommand("SELECT amount,operation_id FROM refunds WHERE payment_id=@payment AND status='SUCCEEDED' ORDER BY id DESC LIMIT 1", connection, transaction);
+            await using var previous = new NpgsqlCommand("SELECT amount FROM refunds WHERE payment_id=@payment AND status='SUCCEEDED' ORDER BY id DESC LIMIT 1", connection, transaction);
             previous.Parameters.AddWithValue("payment", input.PaymentId);
             await using var prior = await previous.ExecuteReaderAsync();
-            return await prior.ReadAsync() && prior.GetDecimal(0) == refundAmount && prior.GetGuid(1) == input.OperationId
+            return await prior.ReadAsync() && prior.GetDecimal(0) == refundAmount
                 ? Results.Ok(new { status = "REFUNDED", refunded_amount_vnd = refundAmount }) : Results.Conflict();
         }
         if (method == "STRIPE_TEST")

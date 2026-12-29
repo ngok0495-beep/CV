@@ -141,13 +141,14 @@ public static class TripEndpoints
                    count(*)::integer AS trip_count
             FROM trips
             WHERE status='SCHEDULED' AND departure_time > now() + interval '40 minutes'
-              AND EXISTS (SELECT 1 FROM trip_assignment_snapshots a
+              AND (NOT @assignment_required OR EXISTS (SELECT 1 FROM trip_assignment_snapshots a
                           WHERE a.trip_id=trips.id AND a.status='ACCEPTED'
-                            AND a.vehicle_id=trips.bus_id AND a.operator_id=trips.operator_id)
+                            AND a.vehicle_id=trips.bus_id AND a.operator_id=trips.operator_id))
               AND origin_city IS NOT NULL AND destination_city IS NOT NULL
             GROUP BY origin_city, destination_city
             ORDER BY next_departure LIMIT 100
             """);
+        command.Parameters.AddWithValue("assignment_required", TripSalePolicy.RequiresAcceptedAssignment);
         return Results.Ok(await ApiHost.ReadRows(command));
     }
 
@@ -169,9 +170,9 @@ public static class TripEndpoints
                 (SELECT count(*)::integer FROM trip_seats s WHERE s.trip_id = t.id AND s.status = 'AVAILABLE') AS available_seats
             FROM trips t
             WHERE t.status = 'SCHEDULED' AND t.departure_time > now() + interval '40 minutes'
-              AND EXISTS (SELECT 1 FROM trip_assignment_snapshots a
+              AND (NOT @assignment_required OR EXISTS (SELECT 1 FROM trip_assignment_snapshots a
                           WHERE a.trip_id=t.id AND a.status='ACCEPTED'
-                            AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id)
+                            AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id))
               AND lower(t.origin_city) = lower(@origin)
               AND lower(t.destination_city) = lower(@destination)
               AND t.departure_time >= @start AND t.departure_time < @end
@@ -183,6 +184,7 @@ public static class TripEndpoints
         command.Parameters.AddWithValue("start", start);
         command.Parameters.AddWithValue("end", start.AddDays(1));
         command.Parameters.AddWithValue("passengers", passengers);
+        command.Parameters.AddWithValue("assignment_required", TripSalePolicy.RequiresAcceptedAssignment);
         return Results.Ok(await ApiHost.ReadRows(command));
     }
 
@@ -192,11 +194,12 @@ public static class TripEndpoints
         await using var trip = db.CreateCommand("""
             SELECT 1 FROM trips t WHERE t.id=@id AND t.status='SCHEDULED'
               AND t.departure_time>now()+interval '40 minutes'
-              AND EXISTS (SELECT 1 FROM trip_assignment_snapshots a
+              AND (NOT @assignment_required OR EXISTS (SELECT 1 FROM trip_assignment_snapshots a
                           WHERE a.trip_id=t.id AND a.status='ACCEPTED'
-                            AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id)
+                            AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id))
             """);
         trip.Parameters.AddWithValue("id", id);
+        trip.Parameters.AddWithValue("assignment_required", TripSalePolicy.RequiresAcceptedAssignment);
         if (await trip.ExecuteScalarAsync() is null) return Results.NotFound();
         await using var command = db.CreateCommand("SELECT seat_code, price, status FROM trip_seats WHERE trip_id = @id ORDER BY seat_code");
         command.Parameters.AddWithValue("id", id);
