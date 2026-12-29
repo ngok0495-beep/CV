@@ -15,7 +15,7 @@ public sealed class BookingHoldReconciler(NpgsqlDataSource db, SeatReservation.S
                 await using (var command = db.CreateCommand("""
                     SELECT booking_id,correlation_id FROM booking_saga_states
                     WHERE state='PENDING_HOLD' AND next_retry_at<=now()
-                    ORDER BY booking_id LIMIT 20
+                    ORDER BY next_retry_at,booking_id LIMIT 20
                     """))
                 await using (var reader = await command.ExecuteReaderAsync(stoppingToken))
                     while (await reader.ReadAsync(stoppingToken)) pending.Add((reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetGuid(1)));

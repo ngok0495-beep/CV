@@ -101,13 +101,17 @@ public sealed class SeatReservationGrpcService(NpgsqlDataSource db, SeatRedisLoc
         }
         catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation)
         { throw Rpc(StatusCode.AlreadyExists, "Booking already has a hold"); }
-        foreach (var code in codes)
+        await using (var items = new NpgsqlCommand("""
+            INSERT INTO seat_hold_items(hold_id,seat_code,price_vnd)
+            SELECT @hold,seat.code,seat.price
+            FROM unnest(@codes,@prices) AS seat(code,price)
+            """, connection, transaction))
         {
-            await using var item = new NpgsqlCommand("INSERT INTO seat_hold_items(hold_id,seat_code,price_vnd) VALUES (@hold,@code,@price)", connection, transaction);
-            item.Parameters.AddWithValue("hold", holdId);
-            item.Parameters.AddWithValue("code", code);
-            item.Parameters.AddWithValue("price", prices[code]);
-            await item.ExecuteNonQueryAsync(context.CancellationToken);
+            items.Parameters.AddWithValue("hold", holdId);
+            items.Parameters.AddWithValue("codes", codes);
+            items.Parameters.AddWithValue("prices", codes.Select(code => prices[code]).ToArray());
+            if (await items.ExecuteNonQueryAsync(context.CancellationToken) != codes.Length)
+                throw Rpc(StatusCode.Internal, "Hold item count mismatch");
         }
         await using (var update = new NpgsqlCommand("UPDATE trip_seats SET status='HELD', hold_id=@hold WHERE trip_id=@trip AND seat_code=ANY(@codes) AND status='AVAILABLE'", connection, transaction))
         {

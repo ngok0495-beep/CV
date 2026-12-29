@@ -475,19 +475,19 @@ public static class BookingCommands
         update.Parameters.AddWithValue("total", (decimal)reply.TotalVnd);
         var rows = await ApiHost.ReadRows(update);
         if (rows.Count == 0) return;
-        foreach (var seat in reply.Seats)
+        await using (var insert = new NpgsqlCommand("""
+            INSERT INTO booking_items(booking_id,seat_code,price,passenger_name,passenger_phone)
+            SELECT @booking,passenger.code,passenger.price,passenger.name,passenger.phone
+            FROM unnest(@codes,@prices,@names,@phones) AS passenger(code,price,name,phone)
+            """, connection, transaction))
         {
-            var person = expected[seat.SeatCode];
-            await using var insert = new NpgsqlCommand("""
-                INSERT INTO booking_items(booking_id,seat_code,price,passenger_name,passenger_phone)
-                VALUES (@booking,@code,@price,@name,@phone)
-                """, connection, transaction);
             insert.Parameters.AddWithValue("booking", bookingId);
-            insert.Parameters.AddWithValue("code", seat.SeatCode);
-            insert.Parameters.AddWithValue("price", (decimal)seat.PriceVnd);
-            insert.Parameters.AddWithValue("name", person.PassengerName.Trim());
-            insert.Parameters.AddWithValue("phone", person.PassengerPhone.Trim());
-            await insert.ExecuteNonQueryAsync(token);
+            insert.Parameters.AddWithValue("codes", reply.Seats.Select(seat => seat.SeatCode).ToArray());
+            insert.Parameters.AddWithValue("prices", reply.Seats.Select(seat => (decimal)seat.PriceVnd).ToArray());
+            insert.Parameters.AddWithValue("names", reply.Seats.Select(seat => expected[seat.SeatCode].PassengerName.Trim()).ToArray());
+            insert.Parameters.AddWithValue("phones", reply.Seats.Select(seat => expected[seat.SeatCode].PassengerPhone.Trim()).ToArray());
+            if (await insert.ExecuteNonQueryAsync(token) != reply.Seats.Count)
+                throw new InvalidOperationException("Booking item count mismatch");
         }
         await using (var saga = new NpgsqlCommand("UPDATE booking_saga_states SET state='AWAITING_PAYMENT',updated_at=now(),last_error=NULL WHERE booking_id=@id", connection, transaction))
         {

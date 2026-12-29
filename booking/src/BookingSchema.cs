@@ -17,6 +17,8 @@ public static class BookingSchema
             ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_id BIGINT;
             ALTER TABLE bookings ADD COLUMN IF NOT EXISTS created_by_employee_id BIGINT;
             ALTER TABLE bookings ADD COLUMN IF NOT EXISTS operator_id BIGINT;
+            CREATE INDEX IF NOT EXISTS bookings_awaiting_expiry_idx
+                ON bookings(hold_expires_at,id) WHERE status='AWAITING_PAYMENT';
             CREATE INDEX IF NOT EXISTS bookings_counter_operator_idx ON bookings(operator_id,created_at DESC)
                 WHERE created_by_employee_id IS NOT NULL;
             CREATE TABLE IF NOT EXISTS booking_cancel_requests (
@@ -53,6 +55,8 @@ public static class BookingSchema
             );
             ALTER TABLE booking_saga_states ADD COLUMN IF NOT EXISTS request_payload JSONB NOT NULL DEFAULT '{}'::jsonb;
             ALTER TABLE booking_saga_states ADD COLUMN IF NOT EXISTS correlation_id UUID;
+            CREATE INDEX IF NOT EXISTS booking_saga_pending_retry_idx
+                ON booking_saga_states(next_retry_at,booking_id) WHERE state='PENDING_HOLD';
             CREATE TABLE IF NOT EXISTS booking_payment_events (
                 event_id UUID PRIMARY KEY, booking_id BIGINT NOT NULL, payment_id BIGINT NOT NULL,
                 status VARCHAR(20) NOT NULL, amount NUMERIC(12,2) NOT NULL,
