@@ -5,7 +5,7 @@ public sealed class TripOperationsInbox : IOutboxBusinessHandler
 {
     public async Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message)
     {
-        if (message.Source == "dispatch" && message.Type is "assignment.accepted" or "assignment.declined")
+        if (message.Source == "dispatch" && message.Type is "assignment.accepted" or "assignment.declined" or "assignment.cancelled")
         {
             var data = message.Payload;
             var trip = data.GetProperty("trip_id").GetInt64();

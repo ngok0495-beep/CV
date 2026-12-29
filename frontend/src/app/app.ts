@@ -79,6 +79,8 @@ export class App implements OnInit, OnDestroy {
   profileError = '';
   userTripId = 0;
   adminTripId = 0;
+  adminAssignment: { id: string; driver_id: string; status: string; vehicle_id: string } | null = null;
+  replacementDriverId = 0;
   adminTripCancelReason = '';
   adminActions: TrackingAction[] = [];
   adminFromDate = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
@@ -346,7 +348,23 @@ export class App implements OnInit, OnDestroy {
     this.ticketQrError = '';
     this.selectedTicketId = '';
   }
-  chooseAdminTrip(): void { if (this.adminTripId > 0) { void this.watchTrip(Number(this.adminTripId)); void this.loadAdminActions(); } }
+  chooseAdminTrip(): void { if (this.adminTripId > 0) { void this.watchTrip(Number(this.adminTripId)); void this.loadAdminActions(); void this.loadAdminAssignment(); } }
+  async loadAdminAssignment(): Promise<void> {
+    this.adminAssignment = null;
+    if (!this.adminTripId || this.role !== 'ADMIN') return;
+    try { this.adminAssignment = await this.api(`/admin/trips/${this.adminTripId}/assignment`) as typeof this.adminAssignment; }
+    catch { /* A trip may not be assigned yet. */ }
+  }
+  async replaceDriver(): Promise<void> {
+    if (!this.adminTripId || !this.replacementDriverId || this.role !== 'ADMIN') return;
+    await this.run(async () => {
+      await this.api(`/admin/trips/${this.adminTripId}/assignment/replace`, 'POST',
+        { driver_id: this.replacementDriverId }, crypto.randomUUID());
+      await this.loadAdminAssignment();
+      this.replacementDriverId = 0;
+      this.message = 'Đã đổi phân công. Tài xế mới cần nhận chuyến trước khi mở bán lại.';
+    });
+  }
 
   private adminPeriod(): string {
     const from = new Date(`${this.adminFromDate}T00:00:00.000Z`);

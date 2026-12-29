@@ -41,6 +41,7 @@ var db = app.Services.GetRequiredService<NpgsqlDataSource>();
 await using (var schema = db.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "db", "dispatch.schema.sql")))) await schema.ExecuteNonQueryAsync();
 await OutboxInfrastructure.InitializeAsync(app);
 app.MapGrpcService<AssignmentQueryGrpcService>();
+AssignmentReplacement.Map(app);
 
 app.MapPut("/admin/trips/{id:long}/assignment", async Task<IResult> (long id, AssignmentInput input, HttpRequest request,
     IHttpClientFactory clients, NpgsqlDataSource store, TripQuery.TripQueryClient trips,

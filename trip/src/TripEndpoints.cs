@@ -18,9 +18,28 @@ public static class TripEndpoints
     public static void Map(WebApplication app)
     {
         app.MapPost("/admin/trips", CreateTrip);
+        app.MapGet("/admin/trips", AdminList);
         app.MapGet("/trips/search", Search);
         app.MapGet("/trips/locations", Locations);
         app.MapGet("/trips/{id:long}/seats", GetSeats);
+    }
+
+    private static async Task<IResult> AdminList(HttpRequest request, NpgsqlDataSource db, IHttpClientFactory clients)
+    {
+        var denied = await StaffAccess.RequireAsync(request, clients, "ADMIN"); if (denied is not null) return denied;
+        if (!int.TryParse(request.Query["limit"].FirstOrDefault() ?? "100", out var limit) || limit is < 1 or > 200
+            || !int.TryParse(request.Query["offset"].FirstOrDefault() ?? "0", out var offset) || offset < 0)
+            return Results.BadRequest();
+        await using var command = db.CreateCommand("""
+            SELECT t.id,t.route_id,t.bus_id,t.operator_id,t.origin_city,t.destination_city,
+                   t.departure_time,t.arrival_time,t.base_price,t.status,
+                   a.driver_id,a.status AS assignment_status
+            FROM trips t LEFT JOIN trip_assignment_snapshots a ON a.trip_id=t.id
+            WHERE t.departure_time>now()-interval '1 day'
+            ORDER BY t.departure_time,t.id LIMIT @limit OFFSET @offset
+            """);
+        command.Parameters.AddWithValue("limit", limit); command.Parameters.AddWithValue("offset", offset);
+        return Results.Ok(await ApiHost.ReadRows(command));
     }
 
     private static async Task<IResult> CreateTrip(HttpRequest request, CreateTripInput input,
@@ -122,6 +141,9 @@ public static class TripEndpoints
                    count(*)::integer AS trip_count
             FROM trips
             WHERE status='SCHEDULED' AND departure_time > now() + interval '40 minutes'
+              AND EXISTS (SELECT 1 FROM trip_assignment_snapshots a
+                          WHERE a.trip_id=trips.id AND a.status='ACCEPTED'
+                            AND a.vehicle_id=trips.bus_id AND a.operator_id=trips.operator_id)
               AND origin_city IS NOT NULL AND destination_city IS NOT NULL
             GROUP BY origin_city, destination_city
             ORDER BY next_departure LIMIT 100
@@ -147,6 +169,9 @@ public static class TripEndpoints
                 (SELECT count(*)::integer FROM trip_seats s WHERE s.trip_id = t.id AND s.status = 'AVAILABLE') AS available_seats
             FROM trips t
             WHERE t.status = 'SCHEDULED' AND t.departure_time > now() + interval '40 minutes'
+              AND EXISTS (SELECT 1 FROM trip_assignment_snapshots a
+                          WHERE a.trip_id=t.id AND a.status='ACCEPTED'
+                            AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id)
               AND lower(t.origin_city) = lower(@origin)
               AND lower(t.destination_city) = lower(@destination)
               AND t.departure_time >= @start AND t.departure_time < @end
@@ -164,7 +189,13 @@ public static class TripEndpoints
     private static async Task<IResult> GetSeats(long id, NpgsqlDataSource db)
     {
         if (id < 1) return Results.BadRequest(new { error = "Invalid trip id" });
-        await using var trip = db.CreateCommand("SELECT 1 FROM trips WHERE id = @id AND status = 'SCHEDULED' AND departure_time > now() + interval '40 minutes'");
+        await using var trip = db.CreateCommand("""
+            SELECT 1 FROM trips t WHERE t.id=@id AND t.status='SCHEDULED'
+              AND t.departure_time>now()+interval '40 minutes'
+              AND EXISTS (SELECT 1 FROM trip_assignment_snapshots a
+                          WHERE a.trip_id=t.id AND a.status='ACCEPTED'
+                            AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id)
+            """);
         trip.Parameters.AddWithValue("id", id);
         if (await trip.ExecuteScalarAsync() is null) return Results.NotFound();
         await using var command = db.CreateCommand("SELECT seat_code, price, status FROM trip_seats WHERE trip_id = @id ORDER BY seat_code");

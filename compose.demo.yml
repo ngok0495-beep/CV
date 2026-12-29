@@ -138,8 +138,8 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-bus-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-bus-api}
       OUTBOX_TARGETS: http://booking-api:3000/internal/events,http://dispatch-api:3000/internal/events
-      OUTBOX_BROKER_TYPES: trip.departed,trip.completed
-      OUTBOX_DUAL_TYPES: trip.departed,trip.completed
+      OUTBOX_BROKER_TYPES: trip.departed,trip.completed,trip.cancelled
+      OUTBOX_DUAL_TYPES: trip.departed,trip.completed,trip.cancelled
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}

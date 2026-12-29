@@ -47,13 +47,19 @@ public sealed class SeatReservationGrpcService(NpgsqlDataSource db, SeatRedisLoc
         }
 
         DateTime departureAt;
-        await using (var trip = new NpgsqlCommand("SELECT status, departure_time FROM trips WHERE id=@trip FOR SHARE", connection, transaction))
+        await using (var trip = new NpgsqlCommand("""
+            SELECT t.status,t.departure_time,
+                   EXISTS (SELECT 1 FROM trip_assignment_snapshots a
+                           WHERE a.trip_id=t.id AND a.status='ACCEPTED'
+                             AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id)
+            FROM trips t WHERE t.id=@trip FOR SHARE OF t
+            """, connection, transaction))
         {
             trip.Parameters.AddWithValue("trip", tripId);
             await using var reader = await trip.ExecuteReaderAsync(context.CancellationToken);
             if (!await reader.ReadAsync(context.CancellationToken)) throw Rpc(StatusCode.NotFound, "Trip not found");
             departureAt = reader.GetDateTime(1);
-            if (reader.GetString(0) != "SCHEDULED" || departureAt <= DateTime.UtcNow.Add(HoldTtl))
+            if (reader.GetString(0) != "SCHEDULED" || !reader.GetBoolean(2) || departureAt <= DateTime.UtcNow.Add(HoldTtl))
                 throw Rpc(StatusCode.FailedPrecondition, "Trip is not open for holding seats");
         }
 
@@ -146,13 +152,17 @@ public sealed class SeatReservationGrpcService(NpgsqlDataSource db, SeatRedisLoc
         if (commit)
         {
             await using var trip = new NpgsqlCommand("""
-                SELECT t.status FROM trips t JOIN seat_holds h ON h.trip_id=t.id
+                SELECT t.status,EXISTS (SELECT 1 FROM trip_assignment_snapshots a
+                                        WHERE a.trip_id=t.id AND a.status='ACCEPTED'
+                                          AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id)
+                FROM trips t JOIN seat_holds h ON h.trip_id=t.id
                 WHERE h.operation_id=@operation FOR SHARE OF t
                 """, connection, transaction);
             trip.Parameters.AddWithValue("operation", operationId);
-            if (await trip.ExecuteScalarAsync(context.CancellationToken) is not string tripStatus)
+            await using var tripReader = await trip.ExecuteReaderAsync(context.CancellationToken);
+            if (!await tripReader.ReadAsync(context.CancellationToken))
                 throw Rpc(StatusCode.NotFound, "Hold trip not found");
-            if (tripStatus != "SCHEDULED")
+            if (tripReader.GetString(0) != "SCHEDULED" || !tripReader.GetBoolean(1))
                 throw Rpc(StatusCode.FailedPrecondition, "Trip is no longer open for seat commit");
         }
         await using (var locked = new NpgsqlCommand("SELECT id,booking_id,status,expires_at FROM seat_holds WHERE operation_id=@operation FOR UPDATE", connection, transaction))

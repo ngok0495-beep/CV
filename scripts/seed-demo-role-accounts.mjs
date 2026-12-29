@@ -107,10 +107,8 @@ if (!state.DRIVER.trip_id) {
   }, admin);
   assert.ok([201, 409].includes(license.status), JSON.stringify(license.data));
 
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-  const query = new URLSearchParams({ from: 'Hà Nội', to: 'Hải Phòng', date: tomorrow, passengers: '1' });
-  const trips = expect(await call(`/trips/search?${query}`), 200);
-  for (const trip of trips.sort((a, b) => Number(b.id) - Number(a.id))) {
+  const trips = expect(await call('/admin/trips?limit=200', 'GET', undefined, admin), 200);
+  for (const trip of trips.filter(item => new Date(item.departure_time).getTime() > Date.now() + 3 * 3600000)) {
     const assigned = await call(`/admin/trips/${trip.id}/assignment`, 'GET', undefined, admin);
     if (assigned.status !== 404) continue;
     const result = await call(`/admin/trips/${trip.id}/assignment`, 'PUT', {
@@ -119,12 +117,44 @@ if (!state.DRIVER.trip_id) {
     if (result.status !== 201) continue;
     state.DRIVER.trip_id = Number(trip.id);
     save();
+    expect(await call(`/assignments/${result.data.id}/accept`, 'POST', undefined, driver), 200);
     break;
   }
   assert.ok(state.DRIVER.trip_id, 'No suitable trip could be assigned to the demo Driver');
 }
 const assignments = expect(await call('/drivers/me/assignments', 'GET', undefined, driver), 200);
 assert.ok(assignments.some(item => Number(item.trip_id) === state.DRIVER.trip_id), 'Demo Driver assignment is missing');
+for (const assignment of assignments) {
+  if (assignment.status === 'ASSIGNED') expect(await call(`/assignments/${assignment.id}/accept`, 'POST', undefined, driver), 200);
+}
+
+// One synthetic driver covers a varied, non-overlapping sample across many dates.
+const allTrips = [];
+for (let offset = 0; offset < 6000; offset += 200) {
+  const page = expect(await call(`/admin/trips?limit=200&offset=${offset}`, 'GET', undefined, admin), 200);
+  allTrips.push(...page);
+  if (page.length < 200) break;
+}
+const byDay = new Map();
+for (const trip of allTrips) {
+  if (trip.status !== 'SCHEDULED' || Number(trip.operator_id) !== Number(operator.id)
+      || new Date(trip.departure_time).getTime() <= Date.now() + 3 * 3600000) continue;
+  const day = trip.departure_time.slice(0, 10);
+  if (!byDay.has(day)) byDay.set(day, []);
+  byDay.get(day).push(trip);
+}
+let acceptedDemoTrips = 0;
+for (const [day, dayTrips] of byDay) {
+  if (acceptedDemoTrips >= 60) break;
+  const candidate = dayTrips[acceptedDemoTrips % dayTrips.length];
+  if (candidate.assignment_status === 'ACCEPTED' || candidate.assignment_status === 'ASSIGNED') continue;
+  const result = await call(`/admin/trips/${candidate.id}/assignment`, 'PUT', {
+    driver_id: state.DRIVER.id, vehicle_id: Number(candidate.bus_id),
+  }, admin, randomUUID());
+  if (result.status !== 201) continue;
+  expect(await call(`/assignments/${result.data.id}/accept`, 'POST', undefined, driver), 200);
+  acceptedDemoTrips++;
+}
 
 if (!state.EMPLOYEE.shift_id) {
   expect(await call(`/admin/employees/${state.EMPLOYEE.id}/operator`, 'PATCH', {

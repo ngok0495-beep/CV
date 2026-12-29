@@ -78,6 +78,11 @@
       <div class="actions below"><label>Lý do hủy chuyến<input name="adminTripCancelReason" [(ngModel)]="adminTripCancelReason" maxlength="500"></label>
         <button type="button" class="secondary" (click)="cancelAdminTrip()" [disabled]="busy || !adminTripId || !adminTripCancelReason.trim()">Hủy chuyến và hoàn toàn bộ</button></div>
       @if (adminTripId) {
+        <div class="actions below"><span>Phân công: {{ adminAssignment ? ('Tài xế #' + adminAssignment.driver_id + ' · ' + adminAssignment.status) : 'Chưa có' }}</span>
+          <label>Tài xế thay thế<input name="replacementDriverId" type="number" min="1" [(ngModel)]="replacementDriverId"></label>
+          <button type="button" (click)="replaceDriver()" [disabled]="busy || !adminAssignment || !replacementDriverId">Đổi tài xế</button></div>
+      }
+      @if (adminTripId) {
         <section class="tracking"><h2>Vị trí mô phỏng · Simulation</h2>
           <p class="hint">{{ trackingStatus }}. Vị trí không lấy từ điện thoại tài xế.</p>
           @if (tracking && tracking.tripId === +adminTripId) {
