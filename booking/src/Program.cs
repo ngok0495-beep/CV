@@ -48,6 +48,7 @@ var app = ApiHost.Create(args, "booking", enableBearer: true, configureBuilder: 
     builder.Services.AddHostedService<BookingHoldReconciler>();
     builder.Services.AddSingleton<IOutboxBusinessHandler, BookingPaymentInbox>();
     builder.Services.AddHostedService<BookingPaymentReconciler>();
+    builder.Services.AddHostedService<BookingRefundWorker>();
 });
 var legacyWrites = Environment.GetEnvironmentVariable("LEGACY_BOOKING_WRITES") == "true";
 ApiHost.MapResource(app, new ResourceDefinition("bookings", ["user_id", "trip_id", "total_amount", "status", "hold_expires_at"],
@@ -59,6 +60,7 @@ await BookingSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>
 await OutboxInfrastructure.InitializeAsync(app);
 await BookingTicketBackfill.EnqueueAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 if (!legacyWrites) BookingCommands.Map(app);
+if (!legacyWrites) BookingCancellation.Map(app);
 app.MapGrpcService<BookingQueryGrpcService>();
 app.Run();
 

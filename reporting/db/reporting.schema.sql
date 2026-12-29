@@ -20,8 +20,10 @@ CREATE TABLE IF NOT EXISTS reporting_bookings (
 CREATE TABLE IF NOT EXISTS reporting_payments (
     payment_id BIGINT PRIMARY KEY, booking_id BIGINT NOT NULL, amount NUMERIC(14,2) NOT NULL,
     currency TEXT NOT NULL, status TEXT NOT NULL, paid_at TIMESTAMPTZ,
+    refunded_amount NUMERIC(14,2) NOT NULL DEFAULT 0,
     event_at TIMESTAMPTZ NOT NULL, event_id UUID NOT NULL
 );
+ALTER TABLE reporting_payments ADD COLUMN IF NOT EXISTS refunded_amount NUMERIC(14,2) NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS reporting_tickets (
     ticket_id BIGINT PRIMARY KEY, booking_id BIGINT, trip_id BIGINT NOT NULL,
     issued_at TIMESTAMPTZ, checkin_at TIMESTAMPTZ, shift_id BIGINT,

@@ -73,14 +73,14 @@ public sealed class StripeTestProvider
         catch (StripeException) { return false; }
     }
 
-    public async Task<bool> RefundAsync(string sessionId, Guid operationId, CancellationToken cancellationToken)
+    public async Task<bool> RefundAsync(string sessionId, Guid operationId, long amountVnd, CancellationToken cancellationToken)
     {
         if (!Enabled || client is null) throw new InvalidOperationException("Stripe test mode is not configured");
         var session = await new SessionService(client).GetAsync(sessionId, cancellationToken: cancellationToken);
         if (session.Livemode || string.IsNullOrWhiteSpace(session.PaymentIntentId))
             throw new InvalidOperationException("Stripe test payment intent is unavailable");
         var refund = await new RefundService(client).CreateAsync(
-            new RefundCreateOptions { PaymentIntent = session.PaymentIntentId },
+            new RefundCreateOptions { PaymentIntent = session.PaymentIntentId, Amount = amountVnd },
             new RequestOptions { IdempotencyKey = $"busbooking-test-refund-{operationId:D}" }, cancellationToken);
         if (refund.Status == "succeeded") return true;
         if (refund.Status != "pending") return false;

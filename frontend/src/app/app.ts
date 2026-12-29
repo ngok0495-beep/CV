@@ -61,6 +61,7 @@ export class App implements OnInit, OnDestroy {
   ticketQrError = '';
   private ticketQrRequest = 0;
   userBookings: UserBooking[] = [];
+  cancelQuote: { booking_id: string; fee_vnd: number; refund_amount_vnd: number } | null = null;
   userProfile: UserProfile | null = null;
   profileName = '';
   profilePhone = '';
@@ -285,6 +286,27 @@ export class App implements OnInit, OnDestroy {
     } catch (error) { this.message = this.error(error); }
   }
   chooseEmployeeTrip(item: EmployeeTrip): void { this.employeeTripId = Number(item.id); this.shiftReport = null; void this.watchTrip(this.employeeTripId); }
+  async quoteCancellation(booking: UserBooking): Promise<void> {
+    this.cancelQuote = null; this.message = '';
+    try {
+      this.cancelQuote = await this.api(`/bookings/${booking.id}/cancellation-quote`) as typeof this.cancelQuote;
+    } catch (error) { this.message = this.error(error); }
+  }
+  async cancelBooking(): Promise<void> {
+    if (!this.cancelQuote || this.busy) return;
+    const id = this.cancelQuote.booking_id;
+    this.busy = true; this.message = '';
+    try {
+      await this.api(`/bookings/${id}/cancel`, 'POST', {
+        expectedFeeVnd: this.cancelQuote.fee_vnd,
+        expectedRefundAmountVnd: this.cancelQuote.refund_amount_vnd
+      });
+      this.cancelQuote = null;
+      this.message = 'Đã nhận yêu cầu hủy. Tiền sẽ được hoàn theo chính sách hiển thị.';
+      await this.refresh();
+    } catch (error) { this.message = this.error(error); }
+    finally { this.busy = false; }
+  }
   async chooseUserTicket(item: UserTicket): Promise<void> {
     this.userTripId = Number(item.trip_id);
     void this.watchTrip(this.userTripId);
@@ -559,7 +581,7 @@ export class App implements OnInit, OnDestroy {
     this.sessionTimer = null;
   }
 
-  logout(): void { this.clearSessionTimer(); this.clearTicketQr(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userBookings = []; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
+  logout(): void { this.clearSessionTimer(); this.clearTicketQr(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.userTickets = []; this.userBookings = []; this.cancelQuote = null; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true; this.message = '';
     try { await action(); } catch (error) { this.message = this.error(error); }

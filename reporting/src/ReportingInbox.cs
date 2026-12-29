@@ -42,7 +42,9 @@ public sealed class ReportingInbox : IOutboxBusinessHandler
             {
                 booking_id = Number(p, "booking_id"), amount = Money(p, "amount"),
                 currency = String(p, "currency"), status = message.Type == "payment.refunded" ? "REFUNDED" : "SUCCEEDED",
-                paid_at = OptionalDate(p, "paid_at")
+                paid_at = OptionalDate(p, "paid_at"),
+                refunded_amount = message.Type == "payment.refunded"
+                    ? p.TryGetProperty("refunded_amount", out _) ? Money(p, "refunded_amount") : Money(p, "amount") : 0m
             }),
             ("ticket", "ticket.issued") => JsonSerializer.SerializeToElement(new
             {
@@ -75,10 +77,10 @@ public sealed class ReportingInbox : IOutboxBusinessHandler
                 WHERE (reporting_bookings.event_at,reporting_bookings.event_id)<(excluded.event_at,excluded.event_id)
                 """,
             "payment.succeeded" or "payment.refunded" => """
-                INSERT INTO reporting_payments(payment_id,booking_id,amount,currency,status,paid_at,event_at,event_id)
-                VALUES (@aggregate,@booking,@amount,@currency,@status,@paid,@at,@id)
+                INSERT INTO reporting_payments(payment_id,booking_id,amount,currency,status,paid_at,refunded_amount,event_at,event_id)
+                VALUES (@aggregate,@booking,@amount,@currency,@status,@paid,@refunded,@at,@id)
                 ON CONFLICT (payment_id) DO UPDATE SET booking_id=excluded.booking_id,amount=excluded.amount,
-                currency=excluded.currency,status=excluded.status,paid_at=excluded.paid_at,
+                currency=excluded.currency,status=excluded.status,paid_at=excluded.paid_at,refunded_amount=excluded.refunded_amount,
                 event_at=excluded.event_at,event_id=excluded.event_id
                 WHERE (reporting_payments.event_at,reporting_payments.event_id)<(excluded.event_at,excluded.event_id)
                 """,
@@ -118,6 +120,8 @@ public sealed class ReportingInbox : IOutboxBusinessHandler
                 AddOptional(command, "employee", OptionalNumber(fact, "employee_id"));
                 command.Parameters.AddWithValue("amount", Money(fact, "amount"));
                 command.Parameters.AddWithValue("status", String(fact, "status"));
+                command.Parameters.AddWithValue("refunded", fact.TryGetProperty("refunded_amount", out _)
+                    ? Money(fact, "refunded_amount") : String(fact, "status") == "REFUNDED" ? Money(fact, "amount") : 0m);
                 command.Parameters.AddWithValue("created", Date(fact, "created_at").UtcDateTime);
                 break;
             case "payment.succeeded": case "payment.refunded":

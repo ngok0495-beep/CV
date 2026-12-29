@@ -28,7 +28,8 @@ public static class PaymentEndpoints
         [property: JsonPropertyName("payment_id")] long PaymentId,
         [property: JsonPropertyName("booking_id")] long BookingId,
         [property: JsonPropertyName("operation_id")] Guid OperationId,
-        [property: JsonPropertyName("reason")] string Reason);
+        [property: JsonPropertyName("reason")] string Reason,
+        [property: JsonPropertyName("amount_vnd")] decimal? AmountVnd = null);
 
     private static string Secret => Environment.GetEnvironmentVariable("MOCK_PAYMENT_SECRET")
         is { Length: >= 32 } value ? value : throw new InvalidOperationException("MOCK_PAYMENT_SECRET must have at least 32 characters");
@@ -349,13 +350,22 @@ public static class PaymentEndpoints
         await reader.DisposeAsync();
         if (bookingId != input.BookingId) return Results.Conflict();
         if (status is not ("SUCCEEDED" or "REFUND_PENDING" or "REFUNDED")) return Results.Conflict();
-        if (status == "REFUNDED") return Results.Ok(new { status = "REFUNDED" });
+        var refundAmount = input.AmountVnd ?? amount;
+        if (refundAmount <= 0 || refundAmount > amount || refundAmount != decimal.Truncate(refundAmount)) return Results.BadRequest();
+        if (status == "REFUNDED")
+        {
+            await using var previous = new NpgsqlCommand("SELECT amount,operation_id FROM refunds WHERE payment_id=@payment AND status='SUCCEEDED' ORDER BY id DESC LIMIT 1", connection, transaction);
+            previous.Parameters.AddWithValue("payment", input.PaymentId);
+            await using var prior = await previous.ExecuteReaderAsync();
+            return await prior.ReadAsync() && prior.GetDecimal(0) == refundAmount && prior.GetGuid(1) == input.OperationId
+                ? Results.Ok(new { status = "REFUNDED", refunded_amount_vnd = refundAmount }) : Results.Conflict();
+        }
         if (method == "STRIPE_TEST")
         {
             if (stripeSession is null || !stripe.Enabled) return Results.StatusCode(503);
             try
             {
-                if (!await stripe.RefundAsync(stripeSession, input.OperationId, request.HttpContext.RequestAborted))
+                if (!await stripe.RefundAsync(stripeSession, input.OperationId, (long)refundAmount, request.HttpContext.RequestAborted))
                     return Results.StatusCode(503);
             }
             catch (StripeException) { return Results.StatusCode(503); }
@@ -368,7 +378,7 @@ public static class PaymentEndpoints
             ON CONFLICT DO NOTHING
             """, connection, transaction);
         insert.Parameters.AddWithValue("payment", input.PaymentId);
-        insert.Parameters.AddWithValue("amount", amount);
+        insert.Parameters.AddWithValue("amount", refundAmount);
         insert.Parameters.AddWithValue("reason", input.Reason);
         insert.Parameters.AddWithValue("operation", input.OperationId);
         if (await insert.ExecuteNonQueryAsync() > 0)
@@ -376,10 +386,11 @@ public static class PaymentEndpoints
             await using var update = new NpgsqlCommand("UPDATE payments SET status='REFUNDED' WHERE id=@id RETURNING id,booking_id,actor_id,amount,currency,status,transaction_ref,paid_at", connection, transaction);
             update.Parameters.AddWithValue("id", input.PaymentId);
             var rows = await ApiHost.ReadRows(update);
+            rows[0]["refunded_amount"] = refundAmount;
             await OutboxInfrastructure.EnqueueAsync(connection, transaction, "payment", "payment.refunded", input.PaymentId, rows[0]);
         }
         await transaction.CommitAsync();
-        return Results.Ok(new { status = "REFUNDED" });
+        return Results.Ok(new { status = "REFUNDED", refunded_amount_vnd = refundAmount });
     }
 
     private static async Task<IResult> GetPayment(HttpRequest request, long id, NpgsqlDataSource db, IHttpClientFactory clients)

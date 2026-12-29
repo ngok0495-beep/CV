@@ -21,8 +21,8 @@ public static class ReportingEndpoints
         if (!Window(request, out var from, out var to, out var operatorId)) return Results.BadRequest(new { error = "Invalid period or operator" });
         await using var command = db.CreateCommand("""
             SELECT p.currency,coalesce(sum(p.amount) FILTER (WHERE p.status IN ('SUCCEEDED','REFUNDED')),0) AS gross_amount,
-                   coalesce(sum(p.amount) FILTER (WHERE p.status='REFUNDED'),0) AS refunded_amount,
-                   coalesce(sum(p.amount) FILTER (WHERE p.status='SUCCEEDED'),0) AS net_amount,
+                   coalesce(sum(p.refunded_amount),0) AS refunded_amount,
+                   coalesce(sum(p.amount-p.refunded_amount),0) AS net_amount,
                    count(*) FILTER (WHERE p.status='SUCCEEDED'),
                    count(*) FILTER (WHERE p.status='REFUNDED')
             FROM reporting_payments p JOIN reporting_bookings b ON b.booking_id=p.booking_id
@@ -40,7 +40,7 @@ public static class ReportingEndpoints
         pending.Parameters.AddWithValue("from", from.UtcDateTime); pending.Parameters.AddWithValue("to", to.UtcDateTime);
         return Results.Ok(new { from, to, operator_id = operatorId, currencies = rows,
             unmatched_payment_count = (long)(await pending.ExecuteScalarAsync())!,
-            note = "Amounts use the latest payment status; refunded payments have zero net revenue." });
+            note = "Amounts use the latest payment status and actual refunded amount." });
     }
 
     private static async Task<IResult> Trips(HttpRequest request, IHttpClientFactory clients, NpgsqlDataSource db, ReportingTripCache cache)
@@ -55,7 +55,7 @@ public static class ReportingEndpoints
         await using var command = db.CreateCommand("""
             SELECT b.trip_id,b.operator_id,count(DISTINCT b.booking_id) AS booking_count,
                 count(DISTINCT b.booking_id) FILTER (WHERE b.status='CONFIRMED') AS confirmed_count,
-                coalesce(sum(p.amount) FILTER (WHERE p.status='SUCCEEDED'),0) AS net_revenue_vnd,
+                coalesce(sum(p.amount-p.refunded_amount),0) AS net_revenue_vnd,
                 (SELECT count(*) FROM reporting_tickets t WHERE t.trip_id=b.trip_id AND t.issued_at IS NOT NULL) AS issued_tickets,
                 (SELECT count(*) FROM reporting_tickets t WHERE t.trip_id=b.trip_id AND t.checkin_at IS NOT NULL) AS checked_in_tickets
             FROM reporting_bookings b LEFT JOIN reporting_payments p ON p.booking_id=b.booking_id AND p.currency='VND'
@@ -86,7 +86,7 @@ public static class ReportingEndpoints
         var to = (DateTime?)row["clock_out_at"] ?? DateTime.UtcNow;
         await using var sales = db.CreateCommand("""
             SELECT count(DISTINCT b.booking_id),count(DISTINCT b.booking_id) FILTER (WHERE b.status='CONFIRMED'),
-                   coalesce(sum(p.amount) FILTER (WHERE p.status='SUCCEEDED' AND p.currency='VND'),0)
+                   coalesce(sum(p.amount-p.refunded_amount) FILTER (WHERE p.currency='VND'),0)
             FROM reporting_bookings b LEFT JOIN reporting_payments p ON p.booking_id=b.booking_id
             WHERE b.employee_id=@employee AND b.operator_id=@operator AND b.created_at>=@from AND b.created_at<=@to
             """);
@@ -157,8 +157,8 @@ public static class ReportingEndpoints
         if (currency.Length is < 3 or > 3) return Results.BadRequest();
         await using var command = db.CreateCommand("""
             SELECT coalesce(sum(amount) FILTER (WHERE status IN ('SUCCEEDED','REFUNDED')),0),
-                   coalesce(sum(amount) FILTER (WHERE status='REFUNDED'),0),
-                   coalesce(sum(amount) FILTER (WHERE status='SUCCEEDED'),0),count(*)
+                   coalesce(sum(refunded_amount),0),
+                   coalesce(sum(amount-refunded_amount),0),count(*)
             FROM reporting_payments WHERE paid_at>=@from AND paid_at<@to AND currency=@currency
             """);
         command.Parameters.AddWithValue("from", from.UtcDateTime); command.Parameters.AddWithValue("to", to.UtcDateTime);

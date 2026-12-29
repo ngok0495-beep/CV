@@ -163,8 +163,20 @@
           <strong>Đơn #{{ booking.id }} · Chuyến #{{ booking.trip_id }}</strong>
           <span>{{ booking.created_at | date:'short' }} · {{ +booking.total_amount | number:'1.0-0' }} đ</span>
           <small>Trạng thái: {{ booking.status }}</small>
+          @if (booking.status === 'CONFIRMED') {
+            <button type="button" (click)="quoteCancellation(booking)" [disabled]="busy">Xem phí hủy</button>
+          }
         </div>
       } @empty { <p class="hint">Bạn chưa có đơn đặt vé nào.</p> }
+      @if (cancelQuote) {
+        <div class="cancel-quote" role="status">
+          <strong>Hủy đơn #{{ cancelQuote.booking_id }}</strong>
+          <span>Phí hủy: {{ cancelQuote.fee_vnd | number:'1.0-0' }} đ · Hoàn lại: {{ cancelQuote.refund_amount_vnd | number:'1.0-0' }} đ</span>
+          <small>Miễn phí trước giờ đi ít nhất 24 giờ; phí 10% trong khoảng 2–24 giờ. Không hủy trong 2 giờ cuối.</small>
+          <div><button type="button" (click)="cancelBooking()" [disabled]="busy">Xác nhận hủy và hoàn tiền</button>
+            <button type="button" (click)="cancelQuote = null">Đóng</button></div>
+        </div>
+      }
       <h2>Vé đã phát hành</h2>
       <p class="hint">Chọn một vé hợp lệ bên dưới để xem vị trí xe mô phỏng theo thời gian thực.</p>
       @for (ticket of userTickets; track ticket.id) {

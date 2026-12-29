@@ -29,6 +29,16 @@ public static class BookingSchema
                 requested_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
             CREATE INDEX IF NOT EXISTS booking_cancel_requests_booking_idx ON booking_cancel_requests(booking_id,requested_at DESC);
+            CREATE TABLE IF NOT EXISTS booking_refund_requests (
+                booking_id BIGINT PRIMARY KEY REFERENCES bookings(id),
+                payment_id BIGINT NOT NULL, operation_id UUID NOT NULL UNIQUE,
+                reason VARCHAR(200) NOT NULL, amount NUMERIC(12,2) NOT NULL CHECK (amount>0),
+                fee NUMERIC(12,2) NOT NULL CHECK (fee>=0),
+                requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                completed_at TIMESTAMPTZ, attempts INTEGER NOT NULL DEFAULT 0,
+                next_retry_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_error TEXT
+            );
+            CREATE INDEX IF NOT EXISTS booking_refund_pending_idx ON booking_refund_requests(next_retry_at) WHERE completed_at IS NULL;
             CREATE UNIQUE INDEX IF NOT EXISTS booking_cancel_requests_pending_unique ON booking_cancel_requests(booking_id)
                 WHERE status='PENDING_REVIEW';
             CREATE TABLE IF NOT EXISTS booking_saga_states (
@@ -49,6 +59,7 @@ public static class BookingSchema
             );
             CREATE INDEX IF NOT EXISTS booking_payment_pending_idx ON booking_payment_events(next_retry_at) WHERE processed_at IS NULL;
             ALTER TABLE booking_payment_events ADD COLUMN IF NOT EXISTS correlation_id UUID;
+            ALTER TABLE booking_payment_events ADD COLUMN IF NOT EXISTS refunded_amount NUMERIC(12,2);
             CREATE TABLE IF NOT EXISTS idempotency_keys (
                 actor_id BIGINT NOT NULL, operation VARCHAR(80) NOT NULL, key_hash CHAR(64) NOT NULL,
                 request_hash CHAR(64) NOT NULL, booking_id BIGINT NOT NULL REFERENCES bookings(id),

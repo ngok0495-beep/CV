@@ -40,10 +40,13 @@ app.MapGet("/internal/reporting/reconciliation", async Task<IResult> (HttpReques
         to - from > TimeSpan.FromDays(366)) return Results.BadRequest();
     var currency = request.Query["currency"].FirstOrDefault() ?? "VND";
     await using var command = db.CreateCommand("""
-        SELECT coalesce(sum(amount) FILTER (WHERE status IN ('SUCCEEDED','REFUNDED')),0),
-               coalesce(sum(amount) FILTER (WHERE status='REFUNDED'),0),
-               count(*) FILTER (WHERE status IN ('SUCCEEDED','REFUNDED'))
-        FROM payments WHERE paid_at>=@from AND paid_at<@to AND currency=@currency
+        SELECT coalesce(sum(p.amount) FILTER (WHERE p.status IN ('SUCCEEDED','REFUNDED')),0),
+               coalesce(sum(coalesce(r.amount,0)),0),
+               count(*) FILTER (WHERE p.status IN ('SUCCEEDED','REFUNDED'))
+        FROM payments p LEFT JOIN LATERAL (
+            SELECT sum(amount) AS amount FROM refunds WHERE payment_id=p.id AND status='SUCCEEDED'
+        ) r ON true
+        WHERE p.paid_at>=@from AND p.paid_at<@to AND p.currency=@currency
         """);
     command.Parameters.AddWithValue("from", from.UtcDateTime);
     command.Parameters.AddWithValue("to", to.UtcDateTime);
