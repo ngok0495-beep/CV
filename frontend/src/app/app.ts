@@ -79,6 +79,7 @@ export class App implements OnInit, OnDestroy {
   profileError = '';
   userTripId = 0;
   adminTripId = 0;
+  adminTripCancelReason = '';
   adminActions: TrackingAction[] = [];
   adminFromDate = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
   adminToDate = new Date().toISOString().slice(0, 10);
@@ -438,6 +439,15 @@ export class App implements OnInit, OnDestroy {
       await this.loadAdminActions();
       await this.syncTracking(this.adminTripId);
       this.message = action === 'start' ? 'Đã bắt đầu mô phỏng.' : 'Đã dừng mô phỏng.';
+    });
+  }
+  async cancelAdminTrip(): Promise<void> {
+    if (this.role !== 'ADMIN' || !this.adminTripId || !this.adminTripCancelReason.trim()) return;
+    await this.run(async () => {
+      await this.api(`/admin/trips/${this.adminTripId}/cancel`, 'POST', { reason: this.adminTripCancelReason.trim() });
+      this.adminTripCancelReason = '';
+      this.message = 'Đã hủy chuyến. Các khoản thanh toán sẽ được hoàn và vé sẽ bị vô hiệu.';
+      await this.refresh();
     });
   }
 

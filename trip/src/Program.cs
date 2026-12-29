@@ -52,6 +52,7 @@ ApiHost.MapResource(app, new ResourceDefinition("trip_seats", ["trip_id", "seat_
 await TripSchema.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 await OutboxInfrastructure.InitializeAsync(app);
 TripEndpoints.Map(app);
+TripCancellation.Map(app);
 DriverTripEndpoints.Map(app);
 EmployeeTripEndpoints.Map(app);
 app.MapGrpcService<SeatReservationGrpcService>();

@@ -75,6 +75,8 @@
       <div class="actions"><button type="button" (click)="chooseAdminTrip()" [disabled]="!adminTripId">Xem chuyến</button>
         <button type="button" (click)="adminTrackingAction('start')" [disabled]="busy || !adminTripId">Bắt đầu mô phỏng</button>
         <button type="button" class="secondary" (click)="adminTrackingAction('stop')" [disabled]="busy || !adminTripId">Dừng mô phỏng</button></div>
+      <div class="actions below"><label>Lý do hủy chuyến<input name="adminTripCancelReason" [(ngModel)]="adminTripCancelReason" maxlength="500"></label>
+        <button type="button" class="secondary" (click)="cancelAdminTrip()" [disabled]="busy || !adminTripId || !adminTripCancelReason.trim()">Hủy chuyến và hoàn toàn bộ</button></div>
       @if (adminTripId) {
         <section class="tracking"><h2>Vị trí mô phỏng · Simulation</h2>
           <p class="hint">{{ trackingStatus }}. Vị trí không lấy từ điện thoại tài xế.</p>

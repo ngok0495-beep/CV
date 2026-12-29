@@ -10,6 +10,43 @@ public sealed class BookingPaymentInbox : IOutboxBusinessHandler
 {
     public async Task ApplyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxEnvelope message)
     {
+        if (message.Source == "trip" && message.Type == "trip.cancelled")
+        {
+            var tripId = message.AggregateId;
+            await using var update = new NpgsqlCommand("""
+                UPDATE bookings SET status=CASE WHEN status='CONFIRMED' THEN 'REFUND_PENDING' ELSE 'CANCELLED' END,
+                    version=version+1,last_error='Trip cancelled by admin'
+                WHERE trip_id=@trip AND status IN ('PENDING_HOLD','AWAITING_PAYMENT','CONFIRMED')
+                RETURNING *
+                """, connection, transaction);
+            update.Parameters.AddWithValue("trip", tripId);
+            var bookings = await ApiHost.ReadRows(update);
+            foreach (var booking in bookings)
+            {
+                var id = long.Parse(booking["id"]!.ToString()!, CultureInfo.InvariantCulture);
+                await using (var saga = new NpgsqlCommand("UPDATE booking_saga_states SET state=@state,updated_at=now() WHERE booking_id=@booking", connection, transaction))
+                {
+                    saga.Parameters.AddWithValue("state", booking["status"]!.ToString()!);
+                    saga.Parameters.AddWithValue("booking", id);
+                    await saga.ExecuteNonQueryAsync();
+                }
+                await OutboxInfrastructure.EnqueueAsync(connection, transaction, "booking", "bookings.upserted", id, booking);
+                if (booking["status"]?.ToString() != "REFUND_PENDING") continue;
+                if (!long.TryParse(booking["payment_id"]?.ToString(), out var paymentId))
+                    throw new InvalidOperationException("Confirmed cancelled booking has no payment");
+                await using var refund = new NpgsqlCommand("""
+                    INSERT INTO booking_refund_requests(booking_id,payment_id,operation_id,reason,amount,fee)
+                    VALUES (@booking,@payment,@operation,'Admin cancelled trip',@amount,0)
+                    ON CONFLICT (booking_id) DO NOTHING
+                    """, connection, transaction);
+                refund.Parameters.AddWithValue("booking", id);
+                refund.Parameters.AddWithValue("payment", paymentId);
+                refund.Parameters.AddWithValue("operation", Guid.NewGuid());
+                refund.Parameters.AddWithValue("amount", decimal.Parse(booking["total_amount"]!.ToString()!, CultureInfo.InvariantCulture));
+                await refund.ExecuteNonQueryAsync();
+            }
+            return;
+        }
         if (message.Source != "payment" || message.Type is not ("payment.succeeded" or "payment.failed" or "payment.refunded")) return;
         var payload = message.Payload;
         var status = payload.GetProperty("status").GetString()!;
@@ -147,9 +184,11 @@ public sealed class BookingPaymentReconciler(NpgsqlDataSource db, SeatReservatio
                 await trip.CommitHoldAsync(new ChangeHoldRequest { OperationId = operationId.Value.ToString(),
                     HoldId = holdId.Value.ToString(), BookingId = item.BookingId.ToString(CultureInfo.InvariantCulture) },
                     Key(), deadline: DateTime.UtcNow.AddSeconds(4), cancellationToken: token);
-                await UpdateBooking(item, "CONFIRMED", token);
-                await MarkProcessed(item.Id, token);
-                return;
+                if (await UpdateBooking(item, "CONFIRMED", token))
+                {
+                    await MarkProcessed(item.Id, token);
+                    return;
+                }
             }
             catch (RpcException error) when (error.StatusCode is StatusCode.FailedPrecondition or StatusCode.NotFound)
             {
@@ -171,13 +210,18 @@ public sealed class BookingPaymentReconciler(NpgsqlDataSource db, SeatReservatio
         await MarkProcessed(item.Id, token);
     }
 
-    private async Task UpdateBooking(Event item, string next, CancellationToken token)
+    private async Task<bool> UpdateBooking(Event item, string next, CancellationToken token)
     {
         await using var connection = await db.OpenConnectionAsync(token);
         await using var transaction = await connection.BeginTransactionAsync(token);
         await using var update = new NpgsqlCommand("""
             UPDATE bookings SET status=@status,payment_id=@payment,version=version+1
-            WHERE id=@id AND status<>@status RETURNING *
+            WHERE id=@id AND status<>@status AND (
+                (@status='CONFIRMED' AND status='AWAITING_PAYMENT') OR
+                (@status='REFUND_PENDING' AND status IN ('AWAITING_PAYMENT','PENDING_HOLD','CANCELLED','EXPIRED','CONFIRMED')) OR
+                (@status='REFUNDED' AND status IN ('AWAITING_PAYMENT','REFUND_PENDING','CONFIRMED','CANCELLED','EXPIRED')) OR
+                (@status='CANCELLED' AND status='AWAITING_PAYMENT'))
+            RETURNING *
             """, connection, transaction);
         update.Parameters.AddWithValue("status", next);
         update.Parameters.AddWithValue("payment", item.PaymentId);
@@ -209,6 +253,7 @@ public sealed class BookingPaymentReconciler(NpgsqlDataSource db, SeatReservatio
                         user_id = rows[0]["user_id"] });
         }
         await transaction.CommitAsync(token);
+        return rows.Count > 0;
     }
 
     private async Task MarkProcessed(Guid id, CancellationToken token)

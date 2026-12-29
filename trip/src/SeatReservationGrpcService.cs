@@ -143,6 +143,18 @@ public sealed class SeatReservationGrpcService(NpgsqlDataSource db, SeatRedisLoc
             throw Rpc(StatusCode.InvalidArgument, "Invalid hold identity");
         await using var connection = await db.OpenConnectionAsync(context.CancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(context.CancellationToken);
+        if (commit)
+        {
+            await using var trip = new NpgsqlCommand("""
+                SELECT t.status FROM trips t JOIN seat_holds h ON h.trip_id=t.id
+                WHERE h.operation_id=@operation FOR SHARE OF t
+                """, connection, transaction);
+            trip.Parameters.AddWithValue("operation", operationId);
+            if (await trip.ExecuteScalarAsync(context.CancellationToken) is not string tripStatus)
+                throw Rpc(StatusCode.NotFound, "Hold trip not found");
+            if (tripStatus != "SCHEDULED")
+                throw Rpc(StatusCode.FailedPrecondition, "Trip is no longer open for seat commit");
+        }
         await using (var locked = new NpgsqlCommand("SELECT id,booking_id,status,expires_at FROM seat_holds WHERE operation_id=@operation FOR UPDATE", connection, transaction))
         {
             locked.Parameters.AddWithValue("operation", operationId);
