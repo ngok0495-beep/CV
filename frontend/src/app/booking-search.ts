@@ -46,6 +46,10 @@ export class BookingSearch implements OnInit, OnChanges {
   selectedSeats: string[] = [];
   passengerDetails: Passenger[] = [];
   searched = false;
+  resultFrom = '';
+  resultTo = '';
+  resultDate = '';
+  resultPassengers = 1;
   busy = false;
   error = '';
   notice = '';
@@ -56,6 +60,7 @@ export class BookingSearch implements OnInit, OnChanges {
   checkingReturn = false;
   returnError = '';
   private bookingKey = '';
+  private searchController: AbortController | null = null;
   readonly returnBookingId = (() => {
     const id = new URLSearchParams(window.location.search).get('booking_id') ?? '';
     return /^[1-9]\d*$/.test(id) ? id : '';
@@ -143,24 +148,37 @@ export class BookingSearch implements OnInit, OnChanges {
   }
 
   async search(): Promise<void> {
+    this.searchController?.abort();
+    this.searchController = null;
+    this.busy = false;
     this.error = ''; this.notice = ''; this.checkoutUrl = ''; this.bookingId = '';
     this.selectedTrip = null; this.selectedSeats = []; this.passengerDetails = []; this.trips = [];
+    this.searched = false;
     if (!this.from.trim() || !this.to.trim() || this.from.trim().toLowerCase() === this.to.trim().toLowerCase()) {
       this.error = 'Vui lòng chọn hai địa điểm khác nhau.'; return;
     }
     if (!this.travelDate || this.travelDate < this.minDate || this.passengers < 1 || this.passengers > 4) {
       this.error = 'Ngày đi hoặc số hành khách không hợp lệ.'; return;
     }
+    const controller = new AbortController();
+    this.searchController = controller;
     this.busy = true;
     try {
-      const query = new URLSearchParams({ from: this.from.trim(), to: this.to.trim(), date: this.travelDate,
-        passengers: String(this.passengers) });
-      const response = await fetch(`/trips/search?${query}`, { cache: 'no-store' });
+      const from = this.from.trim(), to = this.to.trim(), date = this.travelDate, passengers = this.passengers;
+      const query = new URLSearchParams({ from, to, date, passengers: String(passengers) });
+      const response = await fetch(`/trips/search?${query}`, { cache: 'no-store', signal: controller.signal });
+      if (this.searchController !== controller) return;
       if (!response.ok) throw new Error(`Không thể tìm chuyến (HTTP ${response.status}).`);
-      this.trips = await response.json() as Trip[];
+      const trips = await response.json() as Trip[];
+      if (this.searchController !== controller) return;
+      this.trips = trips;
+      this.resultFrom = from; this.resultTo = to; this.resultDate = date; this.resultPassengers = passengers;
       this.searched = true;
-    } catch (error) { this.error = this.readError(error); }
-    finally { this.busy = false; }
+    } catch (error) {
+      if (this.searchController === controller && !controller.signal.aborted) this.error = this.readError(error);
+    } finally {
+      if (this.searchController === controller) { this.busy = false; this.searchController = null; }
+    }
   }
 
   async chooseTrip(trip: Trip): Promise<void> {

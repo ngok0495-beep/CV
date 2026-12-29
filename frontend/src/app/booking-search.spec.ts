@@ -5,6 +5,38 @@ describe('BookingSearch', () => {
   it('uses Vietnam time for a route departing after UTC midnight', () => {
     expect(vietnamDate('2026-12-31T18:30:00Z')).toBe('2027-01-01');
   });
+  it('keeps the latest search when responses arrive out of order', async () => {
+    type SearchTrip = { id: string; origin_city: string; destination_city: string;
+      departure_time: string; arrival_time: string; base_price: string; available_seats: number };
+    const pending = new Map<string, (trips: SearchTrip[]) => void>();
+    const fetchSpy = spyOn(window, 'fetch').and.callFake(input => {
+      const url = new URL(String(input), location.origin);
+      if (url.pathname !== '/trips/search') return Promise.resolve(new Response('[]'));
+      return new Promise<Response>(resolve => pending.set(url.searchParams.get('from')!, trips =>
+        resolve(new Response(JSON.stringify(trips), { status: 200 }))));
+    });
+    await TestBed.configureTestingModule({ imports: [BookingSearch] }).compileComponents();
+    const fixture = TestBed.createComponent(BookingSearch);
+    const component = fixture.componentInstance;
+    component.from = 'Hà Nội'; component.to = 'Huế';
+    const first = component.search();
+    component.from = 'Đà Nẵng'; component.to = 'Huế';
+    const second = component.search();
+    const firstSignal = fetchSpy.calls.allArgs()[0][1]?.signal;
+    expect(firstSignal?.aborted).toBeTrue();
+    const trip = { id: '2', origin_city: 'Đà Nẵng', destination_city: 'Huế',
+      departure_time: new Date(Date.now() + 86400000).toISOString(),
+      arrival_time: new Date(Date.now() + 90000000).toISOString(), base_price: '100000', available_seats: 4 };
+    pending.get('Đà Nẵng')!([trip]);
+    await second;
+    pending.get('Hà Nội')!([{ ...trip, id: '1', origin_city: 'Hà Nội' }]);
+    await first;
+    component.from = 'Hải Phòng';
+    fixture.detectChanges();
+    expect(component.trips.map(item => item.id)).toEqual(['2']);
+    expect(component.busy).toBeFalse();
+    expect((fixture.nativeElement.querySelector('#results-title') as HTMLElement).textContent).toContain('Đà Nẵng → Huế');
+  });
   it('finds a live route, loads seats and calculates the selected fare', async () => {
     const nextDeparture = new Date(Date.now() + 2 * 86400000).toISOString();
     const route = { origin_city: 'Hà Nội', destination_city: 'Hải Phòng', next_departure: nextDeparture, trip_count: 1 };

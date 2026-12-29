@@ -167,16 +167,19 @@ public static class TripEndpoints
         await using var command = db.CreateCommand("""
             SELECT t.id, t.route_id, t.bus_id, t.origin_city, t.destination_city,
                 t.departure_time, t.arrival_time, t.base_price, t.route_version, t.bus_version,
-                (SELECT count(*)::integer FROM trip_seats s WHERE s.trip_id = t.id AND s.status = 'AVAILABLE') AS available_seats
+                availability.available_seats
             FROM trips t
+            LEFT JOIN trip_assignment_snapshots a ON a.trip_id=t.id AND a.status='ACCEPTED'
+                AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id
+            JOIN LATERAL (
+                SELECT count(*)::integer AS available_seats
+                FROM trip_seats s WHERE s.trip_id = t.id AND s.status = 'AVAILABLE'
+            ) availability ON availability.available_seats >= @passengers
             WHERE t.status = 'SCHEDULED' AND t.departure_time > now() + interval '40 minutes'
-              AND (NOT @assignment_required OR EXISTS (SELECT 1 FROM trip_assignment_snapshots a
-                          WHERE a.trip_id=t.id AND a.status='ACCEPTED'
-                            AND a.vehicle_id=t.bus_id AND a.operator_id=t.operator_id))
+              AND (NOT @assignment_required OR a.trip_id IS NOT NULL)
               AND lower(t.origin_city) = lower(@origin)
               AND lower(t.destination_city) = lower(@destination)
               AND t.departure_time >= @start AND t.departure_time < @end
-              AND (SELECT count(*) FROM trip_seats s WHERE s.trip_id = t.id AND s.status = 'AVAILABLE') >= @passengers
             ORDER BY t.departure_time, t.id LIMIT 50
             """);
         command.Parameters.AddWithValue("origin", from);
