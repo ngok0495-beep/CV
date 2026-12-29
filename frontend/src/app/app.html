@@ -42,9 +42,9 @@
       <div class="auth-backdrop" (click)="showLogin = false">
         <section class="card login" role="dialog" aria-modal="true" aria-labelledby="auth-title" (click)="$event.stopPropagation()">
           <button type="button" class="close-login" (click)="showLogin = false" aria-label="Đóng đăng nhập">×</button>
-          <span class="eyebrow">{{ authMode === 'login' ? 'CHÀO MỪNG BẠN QUAY LẠI' : 'THÀNH VIÊN MỚI' }}</span>
-          <h1 id="auth-title">{{ authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</h1>
-          <p>{{ authMode === 'login' ? 'Đăng nhập để giữ chỗ nhanh và xem lại vé của bạn.' : 'Chỉ mất một phút để bắt đầu đặt vé cho mọi hành trình.' }}</p>
+          <span class="eyebrow">{{ authMode === 'login' ? 'CHÀO MỪNG BẠN QUAY LẠI' : authMode === 'register' ? 'THÀNH VIÊN MỚI' : 'BẢO VỆ TÀI KHOẢN' }}</span>
+          <h1 id="auth-title">{{ authMode === 'login' ? 'Đăng nhập' : authMode === 'register' ? 'Tạo tài khoản' : authMode === 'forgot' ? 'Quên mật khẩu' : 'Đặt lại mật khẩu' }}</h1>
+          <p>{{ authMode === 'login' ? 'Đăng nhập để giữ chỗ nhanh và xem lại vé của bạn.' : authMode === 'register' ? 'Chỉ mất một phút để bắt đầu đặt vé cho mọi hành trình.' : 'Mã đặt lại được gửi qua email và có hiệu lực trong 30 phút.' }}</p>
           @if (authError) { <p class="auth-error" role="alert">{{ authError }}</p> }
           @if (authNotice) { <p class="auth-notice" role="status">{{ authNotice }}</p> }
           @if (authMode === 'login') {
@@ -53,7 +53,23 @@
               <label>Mật khẩu<input type="password" name="password" [(ngModel)]="password" required autocomplete="current-password" placeholder="Nhập mật khẩu"></label>
               <button type="submit" [disabled]="busy">{{ busy ? 'Đang đăng nhập...' : 'Đăng nhập' }}</button>
             </form>
+            <p class="auth-switch"><button type="button" (click)="authMode = 'forgot'; authError = ''; authNotice = ''">Quên mật khẩu?</button></p>
             <p class="auth-switch">Chưa có tài khoản? <button type="button" (click)="authMode = 'register'; authError = ''; authNotice = ''">Đăng ký ngay</button></p>
+          } @else if (authMode === 'forgot') {
+            <form (ngSubmit)="forgotPassword()">
+              <label>Email tài khoản<input type="email" name="forgotEmail" [(ngModel)]="email" autocomplete="email" required></label>
+              <button type="submit" [disabled]="busy || !email.trim()">Gửi mã đặt lại</button>
+            </form>
+            <p class="auth-switch">Đã có mã? <button type="button" (click)="authMode = 'reset'; authError = ''">Nhập mã đặt lại</button></p>
+            <p class="auth-switch"><button type="button" (click)="authMode = 'login'; authError = ''">Quay lại đăng nhập</button></p>
+          } @else if (authMode === 'reset') {
+            <form (ngSubmit)="resetAccountPassword()">
+              <label>Mã từ email<input name="resetToken" [(ngModel)]="resetToken" autocomplete="one-time-code" required></label>
+              <label>Mật khẩu mới<input type="password" name="resetPassword" [(ngModel)]="resetPassword" autocomplete="new-password" minlength="12" required></label>
+              <label>Nhập lại mật khẩu<input type="password" name="resetConfirm" [(ngModel)]="resetConfirm" autocomplete="new-password" minlength="12" required></label>
+              <button type="submit" [disabled]="busy || !resetToken.trim()">Đặt lại mật khẩu</button>
+            </form>
+            <p class="auth-switch"><button type="button" (click)="authMode = 'forgot'; authError = ''">Gửi mã mới</button></p>
           } @else {
             <form (ngSubmit)="register()">
               <label>Họ và tên<input name="fullName" [(ngModel)]="fullName" maxlength="200" required autocomplete="name" placeholder="Nguyễn Văn A"></label>

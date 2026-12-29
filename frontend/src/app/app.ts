@@ -40,7 +40,10 @@ export class App implements OnInit, OnDestroy {
   email = '';
   password = '';
   showLogin = false;
-  authMode: 'login' | 'register' = 'login';
+  authMode: 'login' | 'register' | 'forgot' | 'reset' = 'login';
+  resetToken = '';
+  resetPassword = '';
+  resetConfirm = '';
   fullName = '';
   phone = '';
   confirmPassword = '';
@@ -199,6 +202,32 @@ export class App implements OnInit, OnDestroy {
       });
       this.password = ''; this.confirmPassword = ''; this.authMode = 'login';
       this.authNotice = 'Tài khoản đã được tạo. Hãy đăng nhập để tiếp tục đặt vé.';
+    } catch (error) { this.authError = this.error(error); }
+    finally { this.busy = false; }
+  }
+
+  async forgotPassword(): Promise<void> {
+    this.authError = ''; this.authNotice = '';
+    if (!this.email.trim()) { this.authError = 'Nhập email tài khoản.'; return; }
+    this.busy = true;
+    try {
+      await this.api('/auth/forgot-password', 'POST', { email: this.email.trim() });
+      this.authNotice = 'Nếu email tồn tại, mã đặt lại mật khẩu sẽ được gửi đến hộp thư.';
+      this.authMode = 'reset';
+    } catch (error) { this.authError = this.error(error); }
+    finally { this.busy = false; }
+  }
+  async resetAccountPassword(): Promise<void> {
+    this.authError = ''; this.authNotice = '';
+    if (this.resetPassword.length < 12 || this.resetPassword !== this.resetConfirm) {
+      this.authError = 'Mật khẩu cần ít nhất 12 ký tự và hai ô phải khớp.'; return;
+    }
+    this.busy = true;
+    try {
+      await this.api('/auth/reset-password', 'POST', { token: this.resetToken.trim(), new_password: this.resetPassword });
+      this.resetToken = ''; this.resetPassword = ''; this.resetConfirm = '';
+      this.authMode = 'login';
+      this.authNotice = 'Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.';
     } catch (error) { this.authError = this.error(error); }
     finally { this.busy = false; }
   }

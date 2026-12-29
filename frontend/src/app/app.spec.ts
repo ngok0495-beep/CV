@@ -28,6 +28,28 @@ describe('App', () => {
     expect(compiled.querySelector('input[type="password"]')).toBeTruthy();
   });
 
+  it('submits forgot and reset password without exposing whether an email exists', async () => {
+    const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
+    (window.fetch as jasmine.Spy).and.callFake(async (input, init) => {
+      sent.push({ path: String(input), body: init?.body ? JSON.parse(String(init.body)) : {} });
+      return new Response('{}', { status: 202 });
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    app.email = 'sample@example.test';
+    await app.forgotPassword();
+    expect(app.authMode).toBe('reset');
+    expect(app.authNotice).toContain('Nếu email tồn tại');
+    app.resetToken = 'synthetic-one-time-token';
+    app.resetPassword = 'Synthetic!1234'; app.resetConfirm = app.resetPassword;
+    await app.resetAccountPassword();
+    expect(sent).toEqual([
+      { path: '/auth/forgot-password', body: { email: 'sample@example.test' } },
+      { path: '/auth/reset-password', body: { token: 'synthetic-one-time-token', new_password: 'Synthetic!1234' } },
+    ]);
+    expect(app.authMode).toBe('login');
+    expect(app.resetToken).toBe('');
+  });
+
   it('opens sign-in from the tickets navigation and scrolls to tickets for a signed-in user', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
