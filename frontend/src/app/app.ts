@@ -3,6 +3,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
 import { BookingSearch } from './booking-search';
+import { AdminManagement } from './admin-management';
 
 type Assignment = { id: string; trip_id: string; starts_at: string; status: string };
 type Details = { trip: Record<string, string> };
@@ -31,7 +32,7 @@ class ApiError extends Error {
 
 @Component({
   selector: 'app-root',
-  imports: [DatePipe, JsonPipe, DecimalPipe, FormsModule, BookingSearch],
+  imports: [DatePipe, JsonPipe, DecimalPipe, FormsModule, BookingSearch, AdminManagement],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })

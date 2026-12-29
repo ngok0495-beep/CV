@@ -1,0 +1,7 @@
+.admin-management details { border-top: 1px solid var(--border, #393d42); padding: 1rem 0; }
+.admin-management summary { cursor: pointer; font-weight: 700; margin-bottom: .75rem; }
+.management-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0; }
+.management-form label { min-width: 145px; flex: 1; }
+.management-form input, .management-form select { width: 100%; }
+.management-form button { white-space: nowrap; }
+.admin-management td button { margin: .2rem; }

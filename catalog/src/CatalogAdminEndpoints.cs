@@ -6,6 +6,7 @@ using NpgsqlTypes;
 public static class CatalogAdminEndpoints
 {
     public sealed record OperatorInput(string? Name, string? Phone);
+    public sealed record OperatorUpdate(string? Name, string? Phone, string? Status);
     public sealed record StationInput(string? Name, string? City, string? Address);
     public sealed record RouteInput(
         [property: JsonPropertyName("origin_station_id")] long OriginStationId,
@@ -30,6 +31,25 @@ public static class CatalogAdminEndpoints
             command.Parameters.Add(new NpgsqlParameter("phone", NpgsqlDbType.Varchar) { Value = (object?)input.Phone?.Trim() ?? DBNull.Value });
             var row = (await ApiHost.ReadRows(command))[0];
             return Results.Created($"/operators/{row["id"]}", row);
+        });
+
+        app.MapPatch("/admin/operators/{id:long}", async Task<IResult> (long id, HttpRequest request,
+            NpgsqlDataSource db, IHttpClientFactory clients, OperatorUpdate input) =>
+        {
+            var error = await AdminError(request, clients); if (error is not null) return error;
+            if (id < 1 || (input.Name is null && input.Phone is null && input.Status is null)
+                || input.Name is { Length: 0 or > 200 } || input.Phone is { Length: > 30 }
+                || input.Status is not null and not ("ACTIVE" or "INACTIVE")) return Results.BadRequest();
+            await using var command = db.CreateCommand("""
+                UPDATE operators SET name=COALESCE(@name,name),phone=COALESCE(@phone,phone),
+                    status=COALESCE(@status,status) WHERE id=@id RETURNING *
+                """);
+            command.Parameters.AddWithValue("id", id);
+            command.Parameters.Add(new NpgsqlParameter("name", NpgsqlDbType.Varchar) { Value = (object?)input.Name?.Trim() ?? DBNull.Value });
+            command.Parameters.Add(new NpgsqlParameter("phone", NpgsqlDbType.Varchar) { Value = (object?)input.Phone?.Trim() ?? DBNull.Value });
+            command.Parameters.Add(new NpgsqlParameter("status", NpgsqlDbType.Varchar) { Value = (object?)input.Status ?? DBNull.Value });
+            var rows = await ApiHost.ReadRows(command);
+            return rows.Count == 0 ? Results.NotFound() : Results.Ok(rows[0]);
         });
 
         app.MapPost("/admin/stations", async Task<IResult> (HttpRequest request, NpgsqlDataSource db, IHttpClientFactory clients, StationInput input) =>

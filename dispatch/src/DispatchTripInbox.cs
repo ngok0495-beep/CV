@@ -18,8 +18,8 @@ public sealed class DispatchTripInbox : IOutboxBusinessHandler
             foreach (var row in rows)
             {
                 var assignmentId = long.Parse(row["id"]!.ToString()!, System.Globalization.CultureInfo.InvariantCulture);
-                await using (var release = new NpgsqlCommand("UPDATE resource_reservations SET active=false WHERE assignment_id=@id AND active", connection, transaction))
-                { release.Parameters.AddWithValue("id", assignmentId); await release.ExecuteNonQueryAsync(); }
+                await using (var releaseCancelled = new NpgsqlCommand("UPDATE resource_reservations SET active=false WHERE assignment_id=@id AND active", connection, transaction))
+                { releaseCancelled.Parameters.AddWithValue("id", assignmentId); await releaseCancelled.ExecuteNonQueryAsync(); }
                 await OutboxInfrastructure.EnqueueAsync(connection, transaction, "dispatch", "assignment.cancelled", assignmentId,
                     new { assignment_id = assignmentId, trip_id = tripId, driver_id = row["driver_id"],
                         vehicle_id = row["vehicle_id"], operator_id = row["operator_id"], status = "CANCELLED" });

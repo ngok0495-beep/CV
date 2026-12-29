@@ -1,0 +1,93 @@
+<section class="card below admin-management" id="admin-management">
+  <div class="heading"><h2>Quản lý vận hành</h2><button type="button" (click)="load()" [disabled]="busy">Làm mới</button></div>
+  @if (error) { <p class="auth-error" role="alert">{{ error }}</p> }
+  @if (notice) { <p class="auth-notice" role="status">{{ notice }}</p> }
+
+  <details open><summary>Nhà xe ({{ operators.length }})</summary>
+    <form class="management-form" (ngSubmit)="createOperator()">
+      <label>Tên nhà xe<input name="operatorName" [(ngModel)]="operatorName" maxlength="200" required></label>
+      <label>Điện thoại (tùy chọn)<input name="operatorPhone" [(ngModel)]="operatorPhone" maxlength="30"></label>
+      <button type="submit" [disabled]="busy || !operatorName.trim()">Tạo nhà xe</button>
+    </form>
+    <div class="table-scroll"><table><thead><tr><th>ID</th><th>Tên</th><th>Điện thoại</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+      @for (item of operators; track item.id) { <tr><td>#{{ item.id }}</td><td>{{ item.name }}</td><td>{{ item.phone || '—' }}</td><td>{{ item.status }}</td>
+        <td><button type="button" class="secondary" (click)="toggleOperator(item)" [disabled]="busy">{{ item.status === 'ACTIVE' ? 'Ngừng' : 'Kích hoạt' }}</button></td></tr> }
+    </tbody></table></div>
+  </details>
+
+  <details><summary>Bến &amp; tuyến ({{ routes.length }})</summary>
+    <form class="management-form" (ngSubmit)="createStation()">
+      <label>Tên bến<input name="stationName" [(ngModel)]="stationName" maxlength="200" required></label>
+      <label>Thành phố<input name="stationCity" [(ngModel)]="stationCity" maxlength="120" required></label>
+      <label>Địa chỉ<input name="stationAddress" [(ngModel)]="stationAddress" required></label>
+      <button type="submit" [disabled]="busy">Tạo bến</button>
+    </form>
+    <div class="table-scroll"><table><thead><tr><th>ID</th><th>Bến</th><th>Thành phố</th></tr></thead><tbody>
+      @for (item of stations; track item.id) { <tr><td>#{{ item.id }}</td><td>{{ item.name }}</td><td>{{ item.city }}</td></tr> }
+    </tbody></table></div>
+    <form class="management-form" (ngSubmit)="createRoute()">
+      <label>Bến đi<select name="routeOrigin" [(ngModel)]="routeOrigin" required><option [ngValue]="0">Chọn bến</option>
+        @for (item of stations; track item.id) { <option [ngValue]="+item.id">{{ item.city }} · {{ item.name }}</option> }</select></label>
+      <label>Bến đến<select name="routeDestination" [(ngModel)]="routeDestination" required><option [ngValue]="0">Chọn bến</option>
+        @for (item of stations; track item.id) { <option [ngValue]="+item.id">{{ item.city }} · {{ item.name }}</option> }</select></label>
+      <label>Quãng đường (km)<input name="routeDistance" type="number" min="1" [(ngModel)]="routeDistance" required></label>
+      <label>Thời gian (phút)<input name="routeMinutes" type="number" min="1" [(ngModel)]="routeMinutes" required></label>
+      <button type="submit" [disabled]="busy || !routeOrigin || !routeDestination || routeOrigin === routeDestination">Tạo tuyến</button>
+    </form>
+    <div class="table-scroll"><table><thead><tr><th>ID</th><th>Bến đi → đến</th><th>Km / phút</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+      @for (item of routes; track item.id) { <tr><td>#{{ item.id }}</td><td>#{{ item.origin_station_id }} → #{{ item.destination_station_id }}</td>
+        <td>{{ item.distance_km }} km · {{ item.duration_min }} phút</td><td>{{ item.is_active ? 'Đang hoạt động' : 'Đã ngừng' }}</td>
+        <td><button type="button" class="secondary" (click)="toggleRoute(item)" [disabled]="busy">{{ item.is_active ? 'Ngừng' : 'Kích hoạt' }}</button></td></tr> }
+    </tbody></table></div>
+  </details>
+
+  <details><summary>Xe &amp; sơ đồ ghế ({{ vehicles.length }})</summary>
+    <form class="management-form" (ngSubmit)="createVehicle()">
+      <label>Nhà xe<select name="vehicleOperator" [(ngModel)]="vehicleOperator" required><option [ngValue]="0">Chọn nhà xe</option>
+        @for (item of operators; track item.id) { <option [ngValue]="+item.id">{{ item.name }}</option> }</select></label>
+      <label>Biển số<input name="vehiclePlate" [(ngModel)]="vehiclePlate" maxlength="30" required></label>
+      <label>Loại xe<input name="vehicleType" [(ngModel)]="vehicleType" maxlength="80" required></label>
+      <label>Số ghế<input name="vehicleSeats" type="number" min="1" max="100" [(ngModel)]="vehicleSeats" required></label>
+      <button type="submit" [disabled]="busy || !vehicleOperator">Tạo xe</button>
+    </form>
+    <div class="table-scroll"><table><thead><tr><th>ID</th><th>Biển số</th><th>Loại / ghế</th><th>Nhà xe</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+      @for (item of vehicles; track item.id) { <tr><td>#{{ item.id }}</td><td>{{ item.plate_number }}</td>
+        <td>{{ item.bus_type }} · {{ item.total_seats }}</td><td>#{{ item.operator_id }}</td><td>{{ item.status }}</td>
+        <td><button type="button" class="secondary" (click)="seatVehicle = +item.id">Chọn ghế</button>
+          <button type="button" class="secondary" (click)="toggleVehicle(item)" [disabled]="busy">{{ item.status === 'ACTIVE' ? 'Ngừng' : 'Kích hoạt' }}</button></td></tr> }
+    </tbody></table></div>
+    <div class="management-form">
+      <label>Xe đang thêm ghế<input name="seatVehicle" type="number" min="1" [(ngModel)]="seatVehicle"></label>
+      <button type="button" (click)="fillSeats()" [disabled]="busy || !seatVehicle">Tạo đủ ghế mặc định</button>
+    </div>
+    <form class="management-form" (ngSubmit)="addSeat()">
+      <label>Mã ghế<input name="seatCode" [(ngModel)]="seatCode" maxlength="20" required></label>
+      <label>Tầng<input name="seatFloor" type="number" min="1" [(ngModel)]="seatFloor" required></label>
+      <label>Hàng<input name="seatRow" type="number" min="1" [(ngModel)]="seatRow" required></label>
+      <label>Cột<input name="seatCol" type="number" min="1" [(ngModel)]="seatCol" required></label>
+      <button type="submit" [disabled]="busy || !seatVehicle || !seatCode.trim()">Thêm ghế</button>
+    </form>
+  </details>
+
+  <details open><summary>Chuyến xe ({{ trips.length }} trên trang)</summary>
+    <form class="management-form" (ngSubmit)="createTrip()">
+      <label>Tuyến<select name="tripRoute" [(ngModel)]="tripRoute" required><option [ngValue]="0">Chọn tuyến</option>
+        @for (item of routes; track item.id) { <option [ngValue]="+item.id">#{{ item.id }} · {{ item.origin_station_id }} → {{ item.destination_station_id }}</option> }</select></label>
+      <label>Xe<select name="tripVehicle" [(ngModel)]="tripVehicle" required><option [ngValue]="0">Chọn xe</option>
+        @for (item of vehicles; track item.id) { <option [ngValue]="+item.id">#{{ item.id }} · {{ item.plate_number }}</option> }</select></label>
+      <label>Giờ khởi hành<input name="tripDeparture" type="datetime-local" [(ngModel)]="tripDeparture" required></label>
+      <label>Giá cơ bản (VND)<input name="tripPrice" type="number" min="1" [(ngModel)]="tripPrice" required></label>
+      <button type="submit" [disabled]="busy || !tripRoute || !tripVehicle || !tripDeparture || !tripPrice">Tạo chuyến</button>
+    </form>
+    <div class="management-form"><label>ID tài xế để phân công<input name="assignmentDriver" type="number" min="1" [(ngModel)]="assignmentDriver"></label></div>
+    <div class="table-scroll"><table><thead><tr><th>ID</th><th>Tuyến</th><th>Khởi hành</th><th>Giá</th><th>Tài xế</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+      @for (item of trips; track item.id) { <tr><td>#{{ item.id }}</td><td>{{ item.origin_city }} → {{ item.destination_city }} · xe #{{ item.bus_id }}</td>
+        <td>{{ item.departure_time | date:'short' }}</td><td>{{ +item.base_price! | number:'1.0-0' }} đ</td>
+        <td>{{ item.driver_id ? ('#' + item.driver_id + ' · ' + item.assignment_status) : 'Chưa nhận chuyến' }}</td><td>{{ item.status }}</td>
+        <td><button type="button" class="secondary" (click)="tripSelected.emit(+item.id)">Chi tiết</button>
+          @if (!item.driver_id && item.status === 'SCHEDULED') { <button type="button" (click)="assignDriver(item)" [disabled]="busy || !assignmentDriver">Phân công</button> }</td></tr> }
+    </tbody></table></div>
+    <div class="management-form"><button type="button" class="secondary" (click)="page(-1)" [disabled]="tripOffset === 0">Trước</button>
+      <span>Trang {{ tripOffset / 100 + 1 }}</span><button type="button" class="secondary" (click)="page(1)" [disabled]="trips.length < 100">Sau</button></div>
+  </details>
+</section>

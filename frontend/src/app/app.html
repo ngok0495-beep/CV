@@ -70,6 +70,9 @@
       </div>
     }
   } @else if (role === 'ADMIN') {
+    @defer (when role === 'ADMIN') {
+      <app-admin-management [token]="token" (tripSelected)="adminTripId = $event; chooseAdminTrip()"></app-admin-management>
+    }
     <div class="heading" id="role-dashboard"><h1>Giám sát mô phỏng</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
     <section class="card"><label>Mã chuyến<input type="number" min="1" name="adminTripId" [(ngModel)]="adminTripId"></label>
       <div class="actions"><button type="button" (click)="chooseAdminTrip()" [disabled]="!adminTripId">Xem chuyến</button>
