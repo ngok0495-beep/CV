@@ -314,6 +314,7 @@ public sealed class AuthController(UserManager<ApplicationUser> users, SignInMan
 
     [Authorize]
     [HttpPost("change-password")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest input)
     {
         if (!long.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id)) return Unauthorized();
@@ -321,10 +322,14 @@ public sealed class AuthController(UserManager<ApplicationUser> users, SignInMan
         if (account is null || !account.IsActive || !Guid.TryParse(User.FindFirstValue("sid"), out var family)
             || !await sessions.IsFamilyActiveAsync(id, family)) return Unauthorized();
         if (string.IsNullOrEmpty(input.CurrentPassword) || string.IsNullOrEmpty(input.NewPassword)) return BadRequest();
+        var checkedPassword = await signIn.CheckPasswordSignInAsync(account, input.CurrentPassword, lockoutOnFailure: true);
+        if (checkedPassword.IsLockedOut) return StatusCode(429, new { error = "Too many password attempts; try again later" });
+        if (!checkedPassword.Succeeded) return BadRequest(new { error = "Password change failed" });
         var result = await users.ChangePasswordAsync(account, input.CurrentPassword, input.NewPassword);
         if (!result.Succeeded) return BadRequest(new { error = "Password change failed", codes = result.Errors.Select(e => e.Code) });
         account.MustChangePassword = false;
         await users.UpdateAsync(account);
+        await AuthEmailTokens.InvalidateResetsAsync(db, id);
         await sessions.RevokeAllAsync(id);
         Response.Cookies.Delete("__Host-bus-refresh", new CookieOptions { Path = "/", Secure = true, HttpOnly = true, SameSite = SameSiteMode.Strict });
         return NoContent();

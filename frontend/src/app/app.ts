@@ -72,6 +72,8 @@ export class App implements OnInit, OnDestroy {
   userBookings: UserBooking[] = [];
   cancelQuote: { booking_id: string; fee_vnd: number; refund_amount_vnd: number } | null = null;
   userProfile: UserProfile | null = null;
+  emailConfirmed = false;
+  verificationToken = '';
   profileName = '';
   profilePhone = '';
   profileAddress = '';
@@ -232,6 +234,23 @@ export class App implements OnInit, OnDestroy {
     finally { this.busy = false; }
   }
 
+  async sendVerification(): Promise<void> {
+    this.profileError = ''; this.profileNotice = '';
+    try {
+      await this.api('/auth/send-verification', 'POST');
+      this.profileNotice = 'Nếu dịch vụ email được cấu hình, mã xác thực đã được gửi.';
+    } catch (error) { this.profileError = this.error(error); }
+  }
+  async verifyAccountEmail(): Promise<void> {
+    this.profileError = ''; this.profileNotice = '';
+    try {
+      await this.api('/auth/verify-email', 'POST', { token: this.verificationToken.trim() });
+      this.verificationToken = '';
+      this.emailConfirmed = true;
+      this.profileNotice = 'Email đã được xác thực.';
+    } catch (error) { this.profileError = this.error(error); }
+  }
+
   async refresh(): Promise<void> {
     try {
       if (this.role === 'ADMIN') {
@@ -241,8 +260,10 @@ export class App implements OnInit, OnDestroy {
         return;
       }
       if (this.role === 'USER') {
-        const [profile, tickets, bookings] = await Promise.all([this.api('/users/me'), this.api('/tickets/me'), this.api('/bookings/me')]);
+        const [profile, tickets, bookings, account] = await Promise.all([
+          this.api('/users/me'), this.api('/tickets/me'), this.api('/bookings/me'), this.api('/auth/me')]);
         this.userProfile = profile as UserProfile;
+        this.emailConfirmed = (account as { email_confirmed: boolean }).email_confirmed;
         this.profileName = this.userProfile.full_name;
         this.profilePhone = this.userProfile.phone ?? '';
         this.profileAddress = this.userProfile.address ?? '';

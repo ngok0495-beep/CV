@@ -48,13 +48,28 @@ public static class BookingCommands
             return request.HttpContext.User.Identity?.IsAuthenticated == true ? Results.Forbid() : Results.Challenge();
         if (!await ServiceSessionValidation.IsActiveAsync(request, clients)) return Results.Challenge();
         await Admission.WaitAsync(request.HttpContext.RequestAborted);
-        try { return await CreateCore(request, input, db, trip, actor, actor, "create_booking", null, null); }
+        try { return await CreateCore(request, input, db, trip, clients, actor, actor, "create_booking", null, null); }
         finally { Admission.Release(); }
     }
 
     private static async Task<IResult> CreateCore(HttpRequest request, CreateBookingInput input, NpgsqlDataSource db,
-        SeatReservation.SeatReservationClient trip, long actor, long keyActor, string operation, long? createdBy, long? operatorId)
+        SeatReservation.SeatReservationClient trip, IHttpClientFactory clients, long actor, long keyActor, string operation, long? createdBy, long? operatorId)
     {
+        if (Environment.GetEnvironmentVariable("REQUIRE_VERIFIED_EMAIL_FOR_BOOKING") == "true")
+        {
+            try
+            {
+                using var eligibility = new HttpRequestMessage(HttpMethod.Get, $"/internal/auth/accounts/{actor}/booking-eligibility");
+                eligibility.Headers.Add("x-api-key", Environment.GetEnvironmentVariable("INTERNAL_API_KEY"));
+                using var response = await clients.CreateClient("auth-session").SendAsync(eligibility, request.HttpContext.RequestAborted);
+                if (!response.IsSuccessStatusCode) return Results.StatusCode(503);
+                using var eligibilityPayload = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(request.HttpContext.RequestAborted));
+                if (!eligibilityPayload.RootElement.GetProperty("eligible").GetBoolean())
+                    return Results.Json(new { error = "Verify your account email before booking" }, statusCode: 403);
+            }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException)
+            { return Results.StatusCode(503); }
+        }
         var key = request.Headers["Idempotency-Key"].ToString();
         if (key.Length is < 16 or > 128 || key.Any(char.IsWhiteSpace))
             return Results.BadRequest(new { error = "Idempotency-Key must be 16-128 non-space characters" });
@@ -212,7 +227,7 @@ public static class BookingCommands
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { return Results.StatusCode(503); }
         await Admission.WaitAsync(request.HttpContext.RequestAborted);
-        try { return await CreateCore(request, new CreateBookingInput(input.TripId, input.Seats), db, seats,
+        try { return await CreateCore(request, new CreateBookingInput(input.TripId, input.Seats), db, seats, clients,
             input.CustomerUserId, StaffAccess.AccountId(request), "employee_create_booking", StaffAccess.AccountId(request), operatorId); }
         finally { Admission.Release(); }
     }

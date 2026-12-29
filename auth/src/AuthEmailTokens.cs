@@ -80,7 +80,24 @@ public sealed class AuthEmailTokens(NpgsqlDataSource dataSource, IConfiguration 
         var id = await command.ExecuteScalarAsync();
         if (id is null) return false;
         if (!await apply((long)id)) return false;
+        if (purpose == "reset")
+        {
+            await using var invalidate = new NpgsqlCommand("""
+                UPDATE email_tokens SET used_at=now()
+                WHERE user_id=@user AND purpose='reset' AND used_at IS NULL
+                """, connection, (NpgsqlTransaction)transaction.GetDbTransaction());
+            invalidate.Parameters.AddWithValue("user", (long)id);
+            await invalidate.ExecuteNonQueryAsync();
+        }
         await transaction.CommitAsync();
         return true;
+    }
+
+    public static async Task InvalidateResetsAsync(ApplicationDbContext db, long userId)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE email_tokens SET used_at=now()
+            WHERE user_id={userId} AND purpose='reset' AND used_at IS NULL
+            """);
     }
 }

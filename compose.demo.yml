@@ -261,6 +261,7 @@ services:
       AUTH_SERVICE_URL: http://auth-api:3000
       TRIP_GRPC_URL: http://trip-api:50052
       PAYMENT_SERVICE_URL: http://payment-api:3000
+      REQUIRE_VERIFIED_EMAIL_FOR_BOOKING: ${REQUIRE_VERIFIED_EMAIL_FOR_BOOKING:-false}
       EMPLOYEE_SERVICE_URL: http://employee-api:3000
       USER_SERVICE_URL: http://user-api:3000
       TICKET_SERVICE_URL: http://ticket-api:3000

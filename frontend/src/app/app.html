@@ -178,6 +178,17 @@
       <p class="hint">Tên và email dùng cho tài khoản. Số điện thoại và địa chỉ có thể để trống. Không cần giấy tờ tùy thân.</p>
       @if (profileError) { <p class="auth-error" role="alert">{{ profileError }}</p> }
       @if (profileNotice) { <p class="auth-notice" role="status">{{ profileNotice }}</p> }
+      @if (!emailConfirmed) {
+        <div class="cancel-quote">
+          <strong>Email chưa xác thực</strong>
+          <p class="hint">Xác thực email để bảo vệ tài khoản. Một số môi trường có thể yêu cầu bước này trước khi đặt vé.</p>
+          <button type="button" (click)="sendVerification()">Gửi mã xác thực</button>
+          <form class="profile-form below" (ngSubmit)="verifyAccountEmail()">
+            <label>Mã từ email<input name="verificationToken" [(ngModel)]="verificationToken" autocomplete="one-time-code" required></label>
+            <button type="submit" [disabled]="!verificationToken.trim()">Xác thực email</button>
+          </form>
+        </div>
+      }
       <form class="profile-form" (ngSubmit)="saveProfile()">
         <label>Họ và tên<input name="profileName" [(ngModel)]="profileName" maxlength="200" autocomplete="name" required></label>
         <label>Số điện thoại (tùy chọn)<input name="profilePhone" [(ngModel)]="profilePhone" maxlength="30" autocomplete="tel"></label>
