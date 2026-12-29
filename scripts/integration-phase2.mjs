@@ -75,7 +75,9 @@ const seats = expect(await call(gateway, `/trips/${created.id}/seats`), 200);
 assert.deepEqual(seats.map(s => s.seat_code), ['A1', 'A2']);
 assert.ok(seats.every(s => Number(s.price) === 200000 && s.status === 'AVAILABLE'));
 
-const query = `/trips/search?from=Origin-${suffix}&to=Destination-${suffix}&date=${departure.toISOString().slice(0, 10)}&passengers=2`;
+const vietnamDate = value => new Date(value.getTime() + 7 * 3600000).toISOString().slice(0, 10);
+assert.equal(vietnamDate(new Date('2026-12-29T17:30:00Z')), '2026-12-30');
+const query = `/trips/search?from=Origin-${suffix}&to=Destination-${suffix}&date=${vietnamDate(departure)}&passengers=2`;
 const results = expect(await call(gateway, query), 200);
 assert.ok(results.some(t => String(t.id) === String(created.id) && Number(t.available_seats) === 2));
 const locations = expect(await call(gateway, '/trips/locations'), 200);

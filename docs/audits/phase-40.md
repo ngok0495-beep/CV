@@ -18,3 +18,7 @@ Date: 2026-12-30. Scope: Trip seat holds, Booking items and Booking reconciliati
 - No production deployment.
 
 The local integration script uses ignored synthetic credentials in `scripts/.role-demo-credentials.json`.
+
+## CI date-fixture correction
+
+The first CI run after this phase exposed a time-dependent Phase 2 test failure: its trip-search request used the UTC calendar date of a departure, while the API correctly searches by Vietnam calendar date. Updated the fixture to derive the Vietnam date and added a UTC 17:30 boundary assertion. The seat-insert and Booking changes had already passed local integration; CI is rerun with the corrected fixture.
