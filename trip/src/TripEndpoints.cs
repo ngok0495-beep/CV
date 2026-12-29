@@ -117,16 +117,16 @@ public static class TripEndpoints
         catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ExclusionViolation)
         { return Results.Conflict(new { error = "Bus schedule overlaps an existing trip" }); }
         var tripId = long.Parse((string)row["id"]!, CultureInfo.InvariantCulture);
-        foreach (var seat in bus.Seats)
+        await using (var insertSeats = new NpgsqlCommand("""
+            INSERT INTO trip_seats(trip_id, seat_code, price, status)
+            SELECT @trip, seat.code, @price, 'AVAILABLE'
+            FROM unnest(@codes) AS seat(code)
+            """, connection, transaction))
         {
-            await using var insertSeat = new NpgsqlCommand("""
-                INSERT INTO trip_seats(trip_id, seat_code, price, status)
-                VALUES (@trip, @code, @price, 'AVAILABLE')
-                """, connection, transaction);
-            insertSeat.Parameters.AddWithValue("trip", tripId);
-            insertSeat.Parameters.AddWithValue("code", seat.SeatCode);
-            insertSeat.Parameters.AddWithValue("price", input.BasePrice);
-            await insertSeat.ExecuteNonQueryAsync();
+            insertSeats.Parameters.AddWithValue("trip", tripId);
+            insertSeats.Parameters.AddWithValue("codes", bus.Seats.Select(seat => seat.SeatCode).ToArray());
+            insertSeats.Parameters.AddWithValue("price", input.BasePrice);
+            await insertSeats.ExecuteNonQueryAsync();
         }
         await OutboxInfrastructure.EnqueueAsync(connection, transaction, "trip", "trips.upserted", tripId, row);
         await transaction.CommitAsync();
