@@ -61,3 +61,6 @@ ALTER TABLE trips ADD CONSTRAINT trips_bus_schedule_no_overlap
     WHERE (status = 'SCHEDULED');
 CREATE INDEX trip_seats_trip_status_idx ON trip_seats (trip_id, status);
 CREATE INDEX trips_city_departure_idx ON trips (lower(origin_city), lower(destination_city), departure_time) WHERE status = 'SCHEDULED';
+CREATE INDEX trips_locations_departure_idx ON trips (departure_time)
+    INCLUDE (origin_city, destination_city, bus_id, operator_id)
+    WHERE status='SCHEDULED' AND origin_city IS NOT NULL AND destination_city IS NOT NULL;

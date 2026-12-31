@@ -348,6 +348,20 @@ button:disabled {
   margin-bottom: 1rem;
 }
 
+.loading-card { min-height: 108px; }
+.loading-line {
+  display: block;
+  height: 18px;
+  width: 100%;
+  border-radius: 9px;
+  background: linear-gradient(90deg, var(--bg-soft) 20%, var(--border) 50%, var(--bg-soft) 80%);
+  background-size: 200% 100%;
+  animation: loading-shimmer 1.4s ease-in-out infinite;
+}
+.loading-line.short { width: 60%; }
+@keyframes loading-shimmer { to { background-position-x: -200%; } }
+@media (prefers-reduced-motion: reduce) { .loading-line { animation: none; } }
+
 .results-heading p,
 .seat-heading p {
   color: var(--text-muted);

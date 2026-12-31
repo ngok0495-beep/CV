@@ -171,6 +171,18 @@
 @if (error) { <p class="booking-alert error" role="alert">{{ error }}</p> }
 @if (notice) { <p class="booking-alert success" role="status">{{ notice }}</p> }
 
+@if (busy && !selectedTrip) {
+  <section class="results loading-results" aria-label="Đang tìm chuyến xe" aria-busy="true" role="status">
+    <div class="results-heading"><div><span class="eyebrow">CHUYẾN XE PHÙ HỢP</span><h2>Đang tìm chuyến...</h2></div></div>
+    @for (placeholder of [1, 2, 3]; track placeholder) {
+      <div class="trip-card loading-card" aria-hidden="true">
+        <span class="loading-line short"></span><span class="loading-line"></span>
+        <span class="loading-line short"></span><span class="loading-line"></span>
+      </div>
+    }
+  </section>
+}
+
 @if (searched) {
   <section class="results" aria-labelledby="results-title">
     <div class="results-heading">

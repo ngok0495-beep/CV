@@ -22,6 +22,8 @@ describe('BookingSearch', () => {
     const first = component.search();
     component.from = 'Đà Nẵng'; component.to = 'Huế';
     const second = component.search();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.loading-results')).not.toBeNull();
     const firstSignal = fetchSpy.calls.allArgs()[0][1]?.signal;
     expect(firstSignal?.aborted).toBeTrue();
     const trip = { id: '2', origin_city: 'Đà Nẵng', destination_city: 'Huế',
@@ -35,6 +37,7 @@ describe('BookingSearch', () => {
     fixture.detectChanges();
     expect(component.trips.map(item => item.id)).toEqual(['2']);
     expect(component.busy).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.loading-results')).toBeNull();
     expect((fixture.nativeElement.querySelector('#results-title') as HTMLElement).textContent).toContain('Đà Nẵng → Huế');
   });
   it('finds a live route, loads seats and calculates the selected fare', async () => {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bus.Api;
 using BusBooking.Contracts.Catalog.V1;
@@ -134,8 +135,10 @@ public static class TripEndpoints
         return Results.Created($"/trips/{tripId}", row);
     }
 
-    private static async Task<IResult> Locations(NpgsqlDataSource db)
+    private static async Task<IResult> Locations(NpgsqlDataSource db, TripLocationsCache cache)
     {
+        var cached = await cache.GetAsync();
+        if (cached is not null) return Results.Content(cached, "application/json");
         await using var command = db.CreateCommand("""
             SELECT origin_city, destination_city, min(departure_time) AS next_departure,
                    count(*)::integer AS trip_count
@@ -149,7 +152,9 @@ public static class TripEndpoints
             ORDER BY next_departure LIMIT 100
             """);
         command.Parameters.AddWithValue("assignment_required", TripSalePolicy.RequiresAcceptedAssignment);
-        return Results.Ok(await ApiHost.ReadRows(command));
+        var json = JsonSerializer.Serialize(await ApiHost.ReadRows(command));
+        await cache.SetAsync(json);
+        return Results.Content(json, "application/json");
     }
 
     private static async Task<IResult> Search(HttpRequest request, NpgsqlDataSource db)

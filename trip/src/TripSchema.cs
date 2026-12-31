@@ -67,6 +67,9 @@ public static class TripSchema
             CREATE INDEX IF NOT EXISTS seat_holds_expiry_idx ON seat_holds(expires_at) WHERE status='ACTIVE';
             CREATE INDEX IF NOT EXISTS trip_seats_hold_idx ON trip_seats(hold_id) WHERE hold_id IS NOT NULL;
             CREATE INDEX IF NOT EXISTS trips_city_departure_idx ON trips (lower(origin_city), lower(destination_city), departure_time) WHERE status = 'SCHEDULED';
+            CREATE INDEX IF NOT EXISTS trips_locations_departure_idx ON trips (departure_time)
+                INCLUDE (origin_city, destination_city, bus_id, operator_id)
+                WHERE status='SCHEDULED' AND origin_city IS NOT NULL AND destination_city IS NOT NULL;
             CREATE INDEX IF NOT EXISTS trips_snapshot_backfill_idx ON trips(id) WHERE origin_city IS NULL;
             CREATE EXTENSION IF NOT EXISTS btree_gist;
             DO $$ BEGIN
