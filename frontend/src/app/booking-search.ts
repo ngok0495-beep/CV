@@ -32,7 +32,7 @@ export class BookingSearch implements OnInit, OnChanges {
   @ViewChild('seatPanel') private seatPanel?: ElementRef<HTMLElement>;
   @Input() token = '';
   @Output() loginRequested = new EventEmitter<void>();
-  @Output() bookingCreated = new EventEmitter<void>();
+  @Output() bookingCreated = new EventEmitter<string>();
 
   from = '';
   to = '';
@@ -100,7 +100,7 @@ export class BookingSearch implements OnInit, OnChanges {
         if (this.token !== ownerToken) return;
         this.returnedBooking = booking;
         if (booking.status === 'CONFIRMED') {
-          this.bookingCreated.emit();
+          this.bookingCreated.emit(booking.id);
           break;
         }
         if (booking.status !== 'AWAITING_PAYMENT' && booking.status !== 'PENDING_HOLD') break;
@@ -233,7 +233,7 @@ export class BookingSearch implements OnInit, OnChanges {
         this.openCheckout(checkout.checkout_url);
       } else if (booking.status === 'CONFIRMED') {
         this.notice = 'Đơn đã được xác nhận. Vé sẽ xuất hiện trong tài khoản của bạn.';
-        this.bookingCreated.emit();
+        this.bookingCreated.emit(booking.id);
       } else throw new Error(`Đơn #${booking.id} đang ở trạng thái ${booking.status}. Hãy kiểm tra lại trước khi đặt tiếp.`);
     } catch (error) { this.error = this.readError(error); }
     finally { this.busy = false; }

@@ -34,7 +34,7 @@
 
 <main>
   @if (!token || !role || role === 'USER') {
-    <app-booking-search [token]="token" (loginRequested)="showLogin = true" (bookingCreated)="refresh()"></app-booking-search>
+    <app-booking-search [token]="token" (loginRequested)="showLogin = true" (bookingCreated)="onBookingCreated($event)"></app-booking-search>
   }
 
   @if (!token) {
@@ -209,6 +209,7 @@
       }
     </section>
     <div class="heading" id="my-tickets"><h1>Vé &amp; hành trình của bạn</h1><button type="button" (click)="refresh()" [disabled]="busy">Làm mới</button></div>
+    @if (ticketIssuanceNotice) { <p class="hint" role="status">{{ ticketIssuanceNotice }}</p> }
     <section class="card"><h2>Lịch sử đặt vé</h2>
       @for (booking of userBookings; track booking.id) {
         <div class="assignment">
@@ -301,9 +302,21 @@
           }
         </section>
       }
-      <h3>Quét mã vé</h3><form (ngSubmit)="checkIn()">
-        <label>Nội dung QR<input name="qrPayload" [(ngModel)]="qrPayload" required autocomplete="off"></label>
-        <button type="submit" [disabled]="busy || !employeeTripId">Check-in</button></form>
+      <h3>Quét mã vé</h3>
+      <p class="hint">Chọn đúng chuyến và mở boarding trước khi quét. Mỗi vé chỉ được xác nhận một lần.</p>
+      <div class="actions">
+        @if (qrCameraActive) {
+          <button type="button" class="secondary" (click)="stopQrCamera()">Tắt camera</button>
+        } @else {
+          <button type="button" (click)="startQrCamera()" [disabled]="busy || !employeeTripId">Quét QR bằng camera</button>
+        }
+      </div>
+      <video #qrCameraVideo class="qr-camera" [hidden]="!qrCameraActive" autoplay muted playsinline aria-label="Hình ảnh camera để quét mã vé"></video>
+      @if (qrCameraActive) { <p class="hint" role="status">Đưa mã QR của khách vào khung hình. Camera sẽ tắt sau khi đọc mã.</p> }
+      @if (qrCameraError) { <p class="stale" role="alert">{{ qrCameraError }}</p> }
+      <form (ngSubmit)="checkIn()">
+        <label>Nội dung QR từ máy quét hoặc nhập thủ công<input name="qrPayload" [(ngModel)]="qrPayload" required autocomplete="off"></label>
+        <button type="submit" [disabled]="busy || !employeeTripId">Xác nhận vé</button></form>
     </section></div>
     <section class="card below"><h2>Đơn bán tại quầy</h2>
       <ul>@for (booking of counterBookings; track booking.id) {

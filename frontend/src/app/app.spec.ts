@@ -92,7 +92,7 @@ describe('App', () => {
     const app = fixture.componentInstance;
     app.token = 'synthetic-token'; app.role = 'USER';
     spyOn<any>(app, 'watchTrip').and.resolveTo();
-    await app.chooseUserTicket({ id: '12', trip_id: '42', seat_code: 'A1', status: 'ISSUED' });
+    await app.chooseUserTicket({ id: '12', booking_id: '99', trip_id: '42', seat_code: 'A1', status: 'ISSUED' });
     fixture.detectChanges();
     expect(fetchSpy.calls.allArgs().some(args => String(args[0]) === '/tickets/12/qr'
       && ((args[1] as RequestInit).headers as Record<string, string>)?.['authorization'] === 'Bearer synthetic-token')).toBeTrue();
@@ -102,6 +102,58 @@ describe('App', () => {
     expect(qrImage.getAttribute('src')).toBe('blob:synthetic-qr');
     app.logout();
     expect(revoke).toHaveBeenCalledWith('blob:synthetic-qr');
+  });
+
+  it('opens the new booking QR when Ticket finishes issuing it', async () => {
+    let ticketReads = 0;
+    (window.fetch as jasmine.Spy).and.callFake(async input => {
+      const path = String(input);
+      const data = path === '/users/me'
+        ? { email: 'synthetic@example.test', full_name: 'Synthetic User', phone: null, address: null }
+        : path === '/auth/me' ? { email_confirmed: true }
+        : path === '/tickets/me' ? (++ticketReads === 1 ? [] : [
+          { id: '12', booking_id: '99', trip_id: '42', seat_code: 'A1', status: 'ISSUED' }
+        ]) : [];
+      return path === '/tickets/12/qr'
+        ? new Response('<svg xmlns="http://www.w3.org/2000/svg"></svg>', {
+            status: 200, headers: { 'content-type': 'image/svg+xml' },
+          })
+        : new Response(JSON.stringify(data), { status: 200 });
+    });
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:issued-qr');
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.token = 'synthetic-token'; app.role = 'USER';
+    spyOn<any>(app, 'watchTrip').and.resolveTo();
+    fixture.detectChanges();
+    spyOn((fixture.nativeElement as HTMLElement).querySelector('#my-tickets')!, 'scrollIntoView');
+    await app.onBookingCreated('99');
+    fixture.detectChanges();
+    expect(ticketReads).toBeGreaterThan(1);
+    expect(app.selectedTicketId).toBe('12');
+    expect(app.ticketQrUrl).toBe('blob:issued-qr');
+    expect(app.ticketIssuanceNotice).toBe('');
+  });
+
+  it('submits a scanned QR for the selected employee trip and stops the camera', async () => {
+    const fetchSpy = window.fetch as jasmine.Spy;
+    fetchSpy.and.callFake(async input => new Response(JSON.stringify(
+      String(input) === '/tickets/check-in' ? { ticket_id: '12', status: 'CHECKED_IN' } : []
+    ), { status: 200 }));
+    const app = TestBed.createComponent(App).componentInstance;
+    app.token = 'synthetic-token'; app.role = 'EMPLOYEE'; app.employeeTripId = 42;
+    const stop = jasmine.createSpy('stop');
+    (app as any).qrCameraControls = { stop };
+    const payload = `busbooking:v1:12:${'a'.repeat(64)}`;
+    await app.scanQrPayload(payload);
+    expect(stop).toHaveBeenCalled();
+    const call = fetchSpy.calls.allArgs().find(args => String(args[0]) === '/tickets/check-in');
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ trip_id: 42, qr_payload: payload });
+    expect(app.message).toContain('Vé #12 hợp lệ');
+    expect(app.qrPayload).toBe('');
+    await app.scanQrPayload('https://example.test/unrelated');
+    expect(fetchSpy.calls.allArgs().filter(args => String(args[0]) === '/tickets/check-in').length).toBe(1);
+    expect(app.qrCameraError).toContain('không phải vé BusBooking');
   });
 
   it('saves only the requested profile fields and starts verified email change', async () => {

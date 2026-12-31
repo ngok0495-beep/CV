@@ -1,5 +1,5 @@
 import { DatePipe, JsonPipe, DecimalPipe } from '@angular/common';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
 import { BookingSearch } from './booking-search';
@@ -14,7 +14,7 @@ type CounterBooking = { id: string; trip_id: string; status: string; total_amoun
 type CancelReview = { id: string; booking_id: string; employee_id: string; operator_id: string;
   reason: string; status: string; requested_at: string; decision_reason: string | null;
   trip_id: string; total_amount: string; booking_status: string };
-type UserTicket = { id: string; trip_id: string; seat_code: string; status: string };
+type UserTicket = { id: string; booking_id: string; trip_id: string; seat_code: string; status: string };
 type UserBooking = { id: string; trip_id: string; total_amount: string; status: string; created_at: string };
 type UserProfile = { email: string; full_name: string; phone: string | null; address: string | null };
 type TrackingAction = { actor_id: number; actor_role: string; action: string; created_at: string };
@@ -25,6 +25,7 @@ type AuditRow = { id: string; source: string; actor_id: string; actor_role: stri
   resource: string; target_id: string | null; status_code: number; correlation_id: string; occurred_at: string };
 type StoredSession = { token: string; expiresAt: number };
 const sessionKey = 'busbooking.webSession';
+const ticketQrPattern = /^busbooking:v1:[1-9]\d*:[0-9a-f]{64}$/i;
 
 class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -37,6 +38,7 @@ class ApiError extends Error {
   styleUrl: './app.scss'
 })
 export class App implements OnInit, OnDestroy {
+  @ViewChild('qrCameraVideo') private qrCameraVideo?: ElementRef<HTMLVideoElement>;
   email = '';
   password = '';
   showLogin = false;
@@ -69,6 +71,8 @@ export class App implements OnInit, OnDestroy {
   ticketQrUrl = '';
   ticketQrError = '';
   private ticketQrRequest = 0;
+  ticketIssuanceNotice = '';
+  private ticketIssueRequest = 0;
   userBookings: UserBooking[] = [];
   cancelQuote: { booking_id: string; fee_vnd: number; refund_amount_vnd: number } | null = null;
   userProfile: UserProfile | null = null;
@@ -109,6 +113,11 @@ export class App implements OnInit, OnDestroy {
   passengerName = '';
   passengerPhone = '';
   qrPayload = '';
+  qrCameraActive = false;
+  qrCameraError = '';
+  private qrCameraControls: { stop(): void } | null = null;
+  private qrCameraRequest = 0;
+  private qrScanPending = false;
   checkoutUrl = '';
   cancelBookingId = 0;
   cancelReason = '';
@@ -296,6 +305,30 @@ export class App implements OnInit, OnDestroy {
     } catch (error) { this.message = this.error(error); }
   }
 
+  async onBookingCreated(bookingId: string): Promise<void> {
+    if (this.role !== 'USER' || !bookingId) return;
+    const request = ++this.ticketIssueRequest;
+    const ownerToken = this.token;
+    this.ticketIssuanceNotice = 'Đơn đã xác nhận. Đang phát hành mã QR lên xe...';
+    await this.refresh();
+    if (request !== this.ticketIssueRequest || this.role !== 'USER' || this.token !== ownerToken) return;
+    this.openTickets();
+    for (let attempt = 0; attempt < 30; attempt++) {
+      if (request !== this.ticketIssueRequest || this.role !== 'USER' || this.token !== ownerToken) return;
+      const issued = this.userTickets.find(item => item.booking_id === bookingId && item.status === 'ISSUED');
+      if (issued) {
+        await this.chooseUserTicket(issued);
+        if (request === this.ticketIssueRequest) this.ticketIssuanceNotice = '';
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 500));
+      try { this.userTickets = await this.api('/tickets/me') as UserTicket[]; }
+      catch { /* Ticket delivery or network may still be catching up. */ }
+    }
+    if (request === this.ticketIssueRequest)
+      this.ticketIssuanceNotice = 'Vé đang được phát hành. Bấm Làm mới nếu mã QR chưa xuất hiện.';
+  }
+
   async saveProfile(): Promise<void> {
     if (this.role !== 'USER') return;
     this.busy = true; this.profileError = ''; this.profileNotice = '';
@@ -345,7 +378,7 @@ export class App implements OnInit, OnDestroy {
       if (item.status === 'ACCEPTED') this.manifest = await this.api(`/driver/trips/${item.trip_id}/manifest`) as Passenger[];
     } catch (error) { this.message = this.error(error); }
   }
-  chooseEmployeeTrip(item: EmployeeTrip): void { this.employeeTripId = Number(item.id); this.shiftReport = null; void this.watchTrip(this.employeeTripId); }
+  chooseEmployeeTrip(item: EmployeeTrip): void { this.stopQrCamera(); this.employeeTripId = Number(item.id); this.shiftReport = null; void this.watchTrip(this.employeeTripId); }
   async quoteCancellation(booking: UserBooking): Promise<void> {
     this.cancelQuote = null; this.message = '';
     try {
@@ -572,7 +605,7 @@ export class App implements OnInit, OnDestroy {
     if (hub) await hub.stop();
   }
 
-  ngOnDestroy(): void { this.clearSessionTimer(); this.clearTicketQr(); void this.stopTracking(); }
+  ngOnDestroy(): void { this.ticketIssueRequest++; this.stopQrCamera(); this.clearSessionTimer(); this.clearTicketQr(); void this.stopTracking(); }
   chooseShift(item: Shift): void { this.selectedShiftId = Number(item.id); this.shiftReport = null; }
 
   async assignmentAction(action: 'accept' | 'decline'): Promise<void> {
@@ -645,12 +678,66 @@ export class App implements OnInit, OnDestroy {
   }
 
   async checkIn(): Promise<void> {
-    if (!this.employeeTripId) return;
+    if (this.role !== 'EMPLOYEE' || !this.employeeTripId || !this.qrPayload.trim()) return;
     await this.run(async () => {
-      await this.api('/tickets/check-in', 'POST', { trip_id: Number(this.employeeTripId), qr_payload: this.qrPayload.trim() }, crypto.randomUUID());
+      const result = await this.api('/tickets/check-in', 'POST',
+        { trip_id: Number(this.employeeTripId), qr_payload: this.qrPayload.trim() }, crypto.randomUUID()) as { ticket_id: string };
       this.qrPayload = '';
-      this.message = 'Check-in thành công.';
+      this.message = `Vé #${result.ticket_id} hợp lệ. Đã xác nhận lên xe.`;
     });
+  }
+
+  async startQrCamera(): Promise<void> {
+    if (this.role !== 'EMPLOYEE' || !this.employeeTripId || this.qrCameraActive) return;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      this.qrCameraError = 'Camera cần HTTPS hoặc localhost và trình duyệt có hỗ trợ.';
+      return;
+    }
+    const video = this.qrCameraVideo?.nativeElement;
+    if (!video) return;
+    const request = ++this.qrCameraRequest;
+    this.qrCameraActive = true;
+    this.qrCameraError = '';
+    try {
+      const { BrowserQRCodeReader } = await import('@zxing/browser');
+      if (request !== this.qrCameraRequest) return;
+      const controls = await new BrowserQRCodeReader().decodeFromVideoDevice(undefined, video, result => {
+        if (request === this.qrCameraRequest && result) void this.scanQrPayload(result.getText());
+      });
+      if (request !== this.qrCameraRequest || !this.qrCameraActive) controls.stop();
+      else this.qrCameraControls = controls;
+    } catch (error) {
+      if (request === this.qrCameraRequest) {
+        this.stopQrCamera();
+        this.qrCameraError = error instanceof DOMException && error.name === 'NotAllowedError'
+          ? 'Trình duyệt chưa được cấp quyền camera.' : 'Không mở được camera. Bạn có thể nhập nội dung QR bên dưới.';
+      }
+    }
+  }
+
+  stopQrCamera(): void {
+    this.qrCameraRequest++;
+    this.qrCameraControls?.stop();
+    this.qrCameraControls = null;
+    this.qrCameraActive = false;
+    const video = this.qrCameraVideo?.nativeElement;
+    const stream = video?.srcObject as MediaStream | null;
+    stream?.getTracks().forEach(track => track.stop());
+    if (video) video.srcObject = null;
+  }
+
+  async scanQrPayload(payload: string): Promise<void> {
+    if (this.role !== 'EMPLOYEE' || !this.employeeTripId || this.qrScanPending) return;
+    if (!ticketQrPattern.test(payload.trim())) {
+      this.qrCameraError = 'QR này không phải vé BusBooking hợp lệ.';
+      return;
+    }
+    this.qrScanPending = true;
+    this.qrCameraError = '';
+    this.stopQrCamera();
+    this.qrPayload = payload.trim();
+    try { await this.checkIn(); }
+    finally { this.qrScanPending = false; }
   }
 
   async loadShiftReport(): Promise<void> {
@@ -684,7 +771,7 @@ export class App implements OnInit, OnDestroy {
     this.sessionTimer = null;
   }
 
-  logout(): void { this.clearSessionTimer(); this.clearTicketQr(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.cancelReviews = []; this.userTickets = []; this.userBookings = []; this.cancelQuote = null; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
+  logout(): void { this.ticketIssueRequest++; this.ticketIssuanceNotice = ''; this.stopQrCamera(); this.clearSessionTimer(); this.clearTicketQr(); try { sessionStorage.removeItem(sessionKey); } catch { /* Storage may be unavailable. */ } void this.stopTracking(); this.token = ''; this.role = ''; this.assignments = []; this.selected = null; this.details = null; this.manifest = []; this.employeeTrips = []; this.employeeShifts = []; this.counterBookings = []; this.cancelReviews = []; this.userTickets = []; this.userBookings = []; this.cancelQuote = null; this.userProfile = null; this.emailPassword = ''; this.emailCode = ''; this.emailChangePending = false; this.userTripId = 0; this.adminTripId = 0; this.adminActions = []; this.shiftReport = null; this.checkoutUrl = ''; }
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true; this.message = '';
     try { await action(); } catch (error) { this.message = this.error(error); }

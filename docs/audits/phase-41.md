@@ -15,3 +15,5 @@ Date: 2026-12-31. Scope: Trip service database migration and legacy trip backfil
 - Rebuilt Trip in local Docker. Schema versions 1, 2 and 3 were present and the service started successfully.
 - PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` on 4,113 synthetic trips: the idle backfill lookup used 1 shared buffer with the new index versus 105 before. Local execution times were approximately 0.04 ms and 1.02 ms, respectively; these small demo measurements are illustrative.
 - No production deployment.
+
+The first CI run for this commit stopped at the Angular dependency audit because `@microsoft/signalr`'s locked `ws` version gained a high-severity advisory. Backend and Angular tests had passed. Phase 42 updates the lockfile to the patched `ws` version and reruns CI.
