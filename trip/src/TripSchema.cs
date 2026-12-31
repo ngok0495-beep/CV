@@ -52,16 +52,22 @@ public static class TripSchema
             );
             ALTER TABLE trip_seats ADD COLUMN IF NOT EXISTS hold_id UUID REFERENCES seat_holds(id);
             ALTER TABLE trip_seats ADD COLUMN IF NOT EXISTS booking_id BIGINT;
-            UPDATE trip_seats AS seat SET booking_id = owner.booking_id
-            FROM (SELECT DISTINCT ON (hold.trip_id, item.seat_code) hold.trip_id, item.seat_code, hold.booking_id
-                  FROM seat_holds AS hold JOIN seat_hold_items AS item ON item.hold_id = hold.id
-                  WHERE hold.status = 'COMMITTED' ORDER BY hold.trip_id, item.seat_code, hold.created_at DESC) AS owner
-            WHERE seat.trip_id = owner.trip_id AND seat.seat_code = owner.seat_code
-              AND seat.status = 'BOOKED' AND seat.booking_id IS NULL;
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM trip_schema_versions WHERE version=3) THEN
+                    UPDATE trip_seats AS seat SET booking_id = owner.booking_id
+                    FROM (SELECT DISTINCT ON (hold.trip_id, item.seat_code) hold.trip_id, item.seat_code, hold.booking_id
+                          FROM seat_holds AS hold JOIN seat_hold_items AS item ON item.hold_id = hold.id
+                          WHERE hold.status = 'COMMITTED' ORDER BY hold.trip_id, item.seat_code, hold.created_at DESC) AS owner
+                    WHERE seat.trip_id = owner.trip_id AND seat.seat_code = owner.seat_code
+                      AND seat.status = 'BOOKED' AND seat.booking_id IS NULL;
+                    INSERT INTO trip_schema_versions(version) VALUES (3) ON CONFLICT DO NOTHING;
+                END IF;
+            END $$;
             CREATE INDEX IF NOT EXISTS trip_seats_booking_idx ON trip_seats(booking_id) WHERE booking_id IS NOT NULL;
             CREATE INDEX IF NOT EXISTS seat_holds_expiry_idx ON seat_holds(expires_at) WHERE status='ACTIVE';
             CREATE INDEX IF NOT EXISTS trip_seats_hold_idx ON trip_seats(hold_id) WHERE hold_id IS NOT NULL;
             CREATE INDEX IF NOT EXISTS trips_city_departure_idx ON trips (lower(origin_city), lower(destination_city), departure_time) WHERE status = 'SCHEDULED';
+            CREATE INDEX IF NOT EXISTS trips_snapshot_backfill_idx ON trips(id) WHERE origin_city IS NULL;
             CREATE EXTENSION IF NOT EXISTS btree_gist;
             DO $$ BEGIN
                 IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname='trips_bus_schedule_no_overlap'
