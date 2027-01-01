@@ -32,6 +32,7 @@ try {
     docker compose --env-file $EnvFile -f (Join-Path $root 'compose.demo.yml') up -d --no-deps payment-api
     if ($LASTEXITCODE -ne 0) { throw 'Could not start payment-api with Stripe test settings.' }
     Write-Host 'Stripe test checkout is ready. Leave this window open to forward signed webhooks.'
-    & $stripe listen --events 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired' --forward-to 'http://127.0.0.1:8080/payments/webhooks/stripe'
+    & $stripe listen --events 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired' --forward-to 'http://127.0.0.1:8080/payments/webhooks/stripe' 2>&1 |
+        ForEach-Object { $_.ToString() -replace 'whsec_[A-Za-z0-9]+', '[redacted webhook secret]' -replace 'sk_test_[A-Za-z0-9]+', '[redacted test key]' }
 }
 finally { Remove-Item Env:STRIPE_API_KEY -ErrorAction SilentlyContinue }

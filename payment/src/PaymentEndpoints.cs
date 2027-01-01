@@ -48,7 +48,7 @@ public static class PaymentEndpoints
     }
 
     private static async Task<IResult> CreateCheckout(HttpRequest request, CheckoutRequest input, NpgsqlDataSource db,
-        BookingQuery.BookingQueryClient booking, StripeTestProvider stripe)
+        BookingQuery.BookingQueryClient booking, StripeTestProvider stripe, ILoggerFactory loggerFactory)
     {
         if (!ApiHost.Authorized(request)) return Results.Unauthorized();
         if (input.BookingId < 1 || input.ActorId < 1 || input.AmountVnd <= 0
@@ -109,9 +109,25 @@ public static class PaymentEndpoints
                     return Results.Conflict(new { error = "Seat hold is too close to Stripe checkout expiry" });
                 Stripe.Checkout.Session session;
                 try { session = await stripe.CreateSessionAsync(id, input.BookingId, amount, expires, request.HttpContext.RequestAborted); }
-                catch (StripeException) { return Results.StatusCode(503); }
-                catch (InvalidOperationException) { return Results.StatusCode(503); }
-                catch (HttpRequestException) { return Results.StatusCode(503); }
+                catch (StripeException error)
+                {
+                    loggerFactory.CreateLogger("StripeCheckout").LogWarning(
+                        "Stripe test checkout failed: HTTP {Status}, code {Code}, parameter {Parameter}",
+                        error.HttpStatusCode, error.StripeError?.Code, error.StripeError?.Param);
+                    return Results.StatusCode(503);
+                }
+                catch (InvalidOperationException error)
+                {
+                    loggerFactory.CreateLogger("StripeCheckout").LogWarning(
+                        "Stripe test checkout response rejected: {Reason}", error.Message);
+                    return Results.StatusCode(503);
+                }
+                catch (HttpRequestException error)
+                {
+                    loggerFactory.CreateLogger("StripeCheckout").LogWarning(
+                        "Stripe test checkout transport failed: {Reason}", error.HttpRequestError);
+                    return Results.StatusCode(503);
+                }
                 await using var save = db.CreateCommand("""
                     UPDATE payments SET stripe_session_id=@session,stripe_checkout_url=@url
                     WHERE id=@id AND stripe_session_id IS NULL RETURNING stripe_checkout_url

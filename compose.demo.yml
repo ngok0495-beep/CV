@@ -296,7 +296,7 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
     depends_on:
       postgres: {condition: service_healthy}
-    networks: [backend]
+    networks: [backend, payment_egress]
 
   notification-api:
     build: {context: ., dockerfile: notification/Dockerfile}
@@ -431,6 +431,7 @@ services:
 networks:
   ingress: {}
   backend: {internal: true}
+  payment_egress: {}
 
 volumes:
   demo_postgres_data: {}
